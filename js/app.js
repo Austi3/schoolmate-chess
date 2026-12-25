@@ -314,7 +314,7 @@ function draw(){
   let o='';const lab=(x,y,t,d)=>`<text x="${x}" y="${y}" font-size="17" fill="${d?'#fff':'#4b2464'}" font-family="sans-serif">${t}</text>`;
   for(let y=0;y<8;y++)for(let x=0;x<8;x++){const s='abcdefgh'[f?7-x:x]+(f?y+1:8-y),d=(x+y)%2,p=c.get(s);
     o+=`<rect x="${x*100}" y="${y*100}" width="100" height="100" fill="${lm&&(s===lm.from||s===lm.to)?(d?'#c79a35':'#f3da85'):d?'#8e6aa8':'#efe6f5'}"/>`+(x?'':lab(5,y*100+20,s[1],d))+(y<7?'':lab(x*100+84,793,s[0],d));
-    if(p)o+=`<use href="#pc-${p.color+p.type}" x="${x*100+4}" y="${y*100+4}" width="92" height="92"/>`}
+    if(p)o+=`<use data-q="${s}" href="#pc-${p.color+p.type}" x="${x*100+4}" y="${y*100+4}" width="92" height="92"/>`}
   const arr=(a,b,col)=>{const[p,q]=[xy(a),xy(b)].map(v=>v.map(n=>n*100+50)),dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy),ux=dx/l,uy=dy/l,e=[q[0]-ux*34,q[1]-uy*34];
     return`<g opacity=".85"><path d="M${p}L${e}" stroke="${col}" stroke-width="15"/><path d="M${[q[0]-ux*2,q[1]-uy*2]}L${[e[0]-uy*24,e[1]+ux*24]}L${[e[0]+uy*24,e[1]-ux*24]}Z" fill="${col}"/></g>`};
   const mk=(q,h)=>{const[x,y]=xy(q);return h==='sq'?`<rect x="${x*100+4}" y="${y*100+4}" width="92" height="92" fill="none" stroke="#e08a00" stroke-width="8"/>`:`<circle cx="${x*100+50}" cy="${y*100+50}" r="${c.get(q)?44:14}" fill="${c.get(q)?'none':'#e08a00'}" stroke="#e08a00" stroke-width="7"/>`};
@@ -329,7 +329,7 @@ function draw(){
   const own=ex&&bot&&ex.mv.length>1&&ex.mv[ex.mv.length-1].color!==cur.side?ex.mv.length-2:-1; // against Stockfish, your own move keeps its icon after the reply
   if(own>=0){const A=own?ex.ev[own]:cur.ev[ply],B=ex.ev[own+1],l=ex.mv[own];if(A&&B&&!A.err&&!B.err)pin(rateTry(A,B,ex.fens[own],l,ex.fens[own+1]),l.to,l.to===ex.mv[own+1].to)}
   if(ex){if(ex.mv.length){const i=ex.mv.length-1,A=i?ex.ev[i]:cur.ev[ply],B=c.in_checkmate()?{cp:c.turn()==='w'?-10000:10000}:c.game_over()?{cp:0}:ex.ev[i+1],l=ex.mv[i];
-    const k=mode==='exp'&&kind(ex.fens[i],l,ex.fens[i+1],A);if(k)pin(k,l.to);else if(A&&B&&!A.err&&!B.err)pin(rateTry(A,B,ex.fens[i],l,ex.fens[i+1]),l.to)}}
+    const k=i===0&&cur.sh?.k&&uciOf(l)===cur.sh.m[0]?cur.sh.k:mode==='exp'&&kind(ex.fens[i],l,ex.fens[i+1],A);if(k)pin(k,l.to);else if(A&&B&&!A.err&&!B.err)pin(rateTry(A,B,ex.fens[i],l,ex.fens[i+1]),l.to)}}
   else if(att){if(att.ev)pin(rateTry(cur.ev[ply],att.ev,cur.fens[ply],att),att.to)}
   else if(m&&!pz){pin(rates(cur)[at0],m.to);if(fw&&b&&tip!==false&&e.best&&e.best.slice(2,4)!==m.to)pin('Best',e.best.slice(2,4))}
   const bv=ex?ex.ev[ex.fens.length-1]:cur?.ev[ply],free=cur&&(ex||!pz);
@@ -340,10 +340,13 @@ function draw(){
     let t=over?'The game is over here.':bv?.err?bv.err:bm?`Best move for ${side}: ${bm.san}.`:'Checking...';
     if(!ex&&!fw&&m&&!hid&&!b&&e?.best&&uciOf(m)!==e.best){const w=new Chess(cur.fens[at0]).move(e.best,{sloppy:true});if(w)t+=` Instead of ${m.san}, Stockfish liked ${w.san}.`}
     $('bestT').textContent=t;
-    if(bm&&!(fw&&b&&!ex)){o+=arr(bm.from,bm.to,'#0f7fae');pin('Best',bm.to)}
+    if(bm&&!gmOn()&&!(fw&&b&&!ex)){o+=arr(bm.from,bm.to,'#0f7fae');pin('Best',bm.to)}
   }
+  const gm=guideMove();if(gm&&!sel)o+=arr(gm.from,gm.to,'#0f7fae');
   if(sel){o+=mk(sel,'sq');for(const x of c.moves({square:sel,verbose:true}))o+=mk(x.to)}
   $('board').innerHTML=o;
+  if(slide&&lm&&lm.to===slide.to){const el=$('board').querySelector(`[data-q="${lm.to}"]`),past=performance.now()-slide.t;
+    if(past<220&&el?.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const[a,b]=[xy(lm.from),xy(lm.to)];el.animate([{transform:`translate(${(a[0]-b[0])*100}px,${(a[1]-b[1])*100}px)`},{transform:'none'}],{duration:220,delay:-past,easing:'ease-out'})}}
   const lv=!cur?{cp:0,mate:null}:ex?(c.in_checkmate()?{cp:c.turn()==='w'?-10000:10000,mate:0}:c.game_over()?{cp:0,mate:null}:ex.ev[ex.fens.length-1]):att?att.ev:cur.ev[ply];
   if(lv&&!lv.err){const w=lv.mate!==null?(lv.cp>0?100:0):Math.max(4,Math.min(96,win(lv.cp))),up=w>=50,wb=!f; // wb: White sits at the bottom
     const t=lv.mate!==null?(lv.mate?'M'+Math.abs(lv.mate):'#'):(Math.abs(lv.cp)/100).toFixed(Math.abs(lv.cp)>=1000?0:1);
@@ -376,7 +379,7 @@ function draw(){
   $('exb').hidden=!ex;const noBot=!cur||(!ex&&((pz&&(!att||att.wait))||c.game_over()));$('exBot').hidden=noBot;$('key').hidden=!!ex||mode==='exp';$('exBot').setAttribute('aria-pressed',!!ex&&bot);$('tip').hidden=!cur||!!ex||(pz&&(!att||att.wait));
   if(ex){
     $('pz').hidden=$('cap').hidden=true;$('note').hidden=true;
-    const n0=ply;$('exLine').textContent=!ex.mv.length?'Playing from here':ex.mv.map((x,i)=>((n0+i)%2===0||i===0?no(n0+i)+' ':'')+x.san).join(' ');
+    const n0=ply+(cur.off||0);$('exLine').textContent=!ex.mv.length?'Playing from here':ex.mv.map((x,i)=>((n0+i)%2===0||i===0?no(n0+i)+' ':'')+x.san).join(' ');
     const v=ex.ev[ex.fens.length-1],who=c.turn()===cur.side?'your':"your opponent's",bm=v?.best&&new Chess(c.fen()).move(v.best,{sloppy:true});
     $('exEv').textContent=c.in_checkmate()?(c.turn()===cur.side?'Checkmate. Stockfish or your opponent wins this one.':'Checkmate. You win!'):c.game_over()?'The game is a draw here.':ex.auto&&c.turn()!==cur.side?'Stockfish is thinking...':v?.err?v.err:v?`It's ${who} move. ${verdict(v)}`:`It's ${who} move. Checking...`;
   }else $('cap').hidden=false;
@@ -388,7 +391,7 @@ function draw(){
     $('oi').innerHTML=`<strong>${esc(cur.name)}</strong> <span class="mute">${esc(cur.code)}</span><br>`+(me?`You played: ${esc(me)}. `:'')+(op?`${esc(cur.opp)} played: ${esc(short(op,me&&family(me)===family(op)?family(me):''))}. `:'')+(cur.theory?`Known theory ran through move ${mv}.`:'')}
   $('pg').disabled=gi<1;$('ng').disabled=gi<0||gi>=gl.length-1;$('key').disabled=!nextKey();
   drawOpening();
-  if(mode==='exp'&&ex)drawXp(c);
+  drawMoment(pz);drawGuide();if(mode==='exp'&&ex){$('exb').hidden=!ex.mv.length;drawXp(c)}
 }
 function jump(i){const g=cur;clear();if(g.bad.some(b=>b.ply===i)){ply=i;look=true}else{ply=i+1;look=false}render();if($('board').getBoundingClientRect().top<0)scrollTo(0,0)}
 $('tb').onclick=e=>{const b=e.target.closest('button');if(!b)return;const R=rates(cur),l=R.map((x,i)=>x===b.dataset.k&&(cur.mv[i].color===cur.side)===!!b.dataset.me?i:-1).filter(i=>i>=0),n=l.find(i=>i>ply-(look?0:1))??l[0];jump(n)};
@@ -399,6 +402,7 @@ function drawMoves(){ // the whole game in one row: tap any move to go there
   const i=look&&ply<cur.mv.length&&cur.bad.some(b=>b.ply===ply)?ply:ply-1;for(const b of $('ml').querySelectorAll('[aria-current]'))b.removeAttribute('aria-current');
   const b=$('ml').querySelector(`[data-i="${i}"]`);if(b){b.setAttribute('aria-current',true);$('ml').scrollLeft=b.offsetLeft-$('ml').clientWidth/2+b.offsetWidth/2}else $('ml').scrollLeft=0}
 $('ml').onclick=e=>{const b=e.target.closest('button');if(b)jump(+b.dataset.i)};
+let slide=null;const slideTo=to=>slide={to,t:performance.now()};
 let lastSay='';
 const inLib=f=>{const h=hash(key(f));return ecoPos.has(h)||ecoMid.has(h)};
 function live(){ // the opening at the position on the board, and the move that left the library, if any
@@ -423,8 +427,8 @@ function drawOpening(){
   $('obn').textContent=st?'Starting position':brief1(g.name,30);$('obs').textContent=st?'':g.off<0?'In book':'Off book: '+offText(g);$('obs').className=g.off<0?'inb':'offb';
   if(mode!=='exp'||!ex)return;
   const kept=focus.some(f=>f.n===g.name&&f.s===xp.side);$('xsave').disabled=st;$('xsave').setAttribute('aria-pressed',kept);$('xsave').textContent=kept?'★ Learning':'☆ Learn';
-  $('lstrip').innerHTML=(focus.length?'<span>Learning</span>':'')+focus.map((f,i)=>`<button data-i="${i}" aria-pressed="${f.s===xp.side&&!st&&under(g.name,f.n)}">${esc(brief1(f.n,26))}</button>`).join('')+`<button>${focus.length?'See all':'Pick openings to learn'}</button>`;
-  $('xsum').innerHTML=`<b>${st?'Starting position':esc(brief1(g.name,36))}</b><span class="${st?'':g.off<0?'inb':'offb'}">${st?'Play a move, or tap to pick openings':g.off<0?'In book. Tap to pick a variation':`Off book: ${g.mv[g.off].color===xp.side?'you':g.mv[g.off].color==='w'?'White':'Black'} played ${esc(offText(g))}`}</span>`;
+  $('lstrip').innerHTML=(focus.length?'<span>Learning</span>':'')+focus.map((f,i)=>`<button data-i="${i}" aria-pressed="${f.s===xp.side&&under(st?ex.line?.n||'':g.name,f.n)}">${esc(brief1(f.n,26))}</button>`).join('')+`<button>${focus.length?'See all':'Pick openings to learn'}</button>`;
+  $('xsum').innerHTML=st&&ex.line?.p.length?`<b>${esc(brief1(ex.line.n,36))}</b><span>${esc(moves(ex.line.san))}</span>`:`<b>${st?'Starting position':esc(brief1(g.name,36))}</b><span class="${st?'':g.off<0?'inb':'offb'}">${st?'Play a move, or tap to pick openings':g.off<0?'In book. Tap to pick a variation':`Off book: ${g.mv[g.off].color===xp.side?'you':g.mv[g.off].color==='w'?'White':'Black'} played ${esc(offText(g))}`}</span>`;
   variations();now.v=now.l='';if(vix.T.some(t=>under(g.name,t)&&g.name!==t)){now.v=topOf(g.name);if(g.name!==now.v)now.l=g.name}
   const all=varList(),subs=now.v?varList(now.v):[];
   $('xvr').hidden=!vix.v.length;$('xlr').hidden=!subs.length;
@@ -450,12 +454,12 @@ const base=()=>att?{fens:[cur.fens[ply],att.fen],mv:[{san:att.san,from:att.from,
 function exMove(m,re){
   ex??=base();
   const c=new Chess(ex.fens[ex.fens.length-1]),x=c.move(m,{sloppy:true});if(!x)return;
-  att=null;sel=null;ex.auto=bot&&!re;if(re)ex.redo.pop();else ex.redo=[];ex.mv.push(x);ex.fens.push(c.fen());ex.ev.length=Math.min(ex.ev.length,ex.fens.length-1);draw();score();
+  att=null;sel=null;ex.auto=bot&&!re;if(re||(ex.redo?.length&&ex.redo[ex.redo.length-1]===uciOf(x)))ex.redo.pop();else ex.redo=[];ex.mv.push(x);slideTo(x.to);ex.fens.push(c.fen());ex.ev.length=Math.min(ex.ev.length,ex.fens.length-1);draw();score();lead();
 }
 const undo=()=>{sel=null;ex.auto=false;if(!ex.mv.length){if(mode!=='exp')clear(1);draw();return}(ex.redo??=[]).push(uciOf(ex.mv[ex.mv.length-1]));ex.mv.pop();ex.fens.pop();ex.ev.length=Math.min(ex.ev.length,ex.fens.length);if(!ex.mv.length&&!bot&&mode!=='exp')clear(1);draw();if(ex)score()};
-const back1=()=>{undo();if(bot&&ex?.mv.length&&ex.fens[ex.fens.length-1].split(' ')[1]!==cur.side)undo()}; // against Stockfish, step back past its reply too
+const back1=()=>{if(ex.guide==='play')ex.guide='';undo();if((bot||ex?.guide==='me')&&ex?.mv.length&&ex.fens[ex.fens.length-1].split(' ')[1]!==cur.side)undo();lead()}; // against Stockfish, step back past its reply too
 const reply=()=>{ex.auto=true;const v=ex.ev[ex.fens.length-1];if(v?.best&&ex.fens[ex.fens.length-1].split(' ')[1]!==cur.side)exMove(v.best);else{draw();score()}};
-$('exBot').onclick=()=>{if(!ex){bot=true;ex=base();att=null;sel=null;return reply()}bot=!bot;if(bot)reply();else{ex.auto=false;draw()}};
+$('exBot').onclick=()=>{if(!ex){bot=true;ex=base();att=null;sel=null;return reply()}bot=!bot;ex.guide='';if(bot)reply();else{ex.auto=false;draw()}};
 $('best').onclick=()=>{tip=!$('best').dataset.on;draw()};
 $('flip').onclick=()=>{
   if(mode==='exp'){$('xside').value=xp.side==='w'?'b':'w';$('xside').onchange();return} // here you are always at the bottom
@@ -481,15 +485,15 @@ async function tryMove(from,to){
 $('board').onclick=ev=>{
   if(!cur||att?.wait)return;
   const r=$('board').getBoundingClientRect(),x=Math.floor((ev.clientX-r.left)/r.width*8),y=Math.floor((ev.clientY-r.top)/r.height*8),f=(cur.side==='b')!==flip;
-  if(x<0||x>7||y<0||y>7)return;const q='abcdefgh'[f?7-x:x]+(f?y+1:8-y),c=new Chess(ex?ex.fens[ex.fens.length-1]:att?att.fen:cur.fens[ply]),pc=c.get(q);
-  if(sel&&c.moves({square:sel,verbose:true}).some(m=>m.to===q))return open(cur,ply)&&!att&&!ex?tryMove(sel,q):exMove({from:sel,to:q,promotion:'q'});
+  if(x<0||x>7||y<0||y>7)return;if(mode==='shr'&&att)clear(1);const q='abcdefgh'[f?7-x:x]+(f?y+1:8-y),c=new Chess(ex?ex.fens[ex.fens.length-1]:att?att.fen:cur.fens[ply]),pc=c.get(q);
+  if(sel&&c.moves({square:sel,verbose:true}).some(m=>m.to===q))return mode==='shr'&&!ex&&!cur.found?tryShared(sel,q):open(cur,ply)&&!att&&!ex?tryMove(sel,q):exMove({from:sel,to:q,promotion:'q'});
   sel=pc&&pc.color===c.turn()&&q!==sel?q:null;draw()};
 $('again').onclick=()=>{clear(1);draw()};
 $('hint').onclick=()=>{hinted=true;draw();$('fb').textContent='Hint: move the piece in the orange square.'};
 $('reveal').onclick=()=>{mark('shown');clear();render()};
 $('reset').onclick=()=>{done={};savePrefs(true);ver++;cur=shown()[0];ply=stops(cur)[0]?.p??0;clear();render()};
 $('pick').onchange=$('ph').onchange=$('tf').onchange=()=>{ver++;const l=shown();cur=l[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear();render()};
-const setMode=m=>{setup(false);if(m!=='exp')xbox(false);
+const setMode=m=>{setup(false);if(mode==='shr'&&cur?.virtual){[cur,ply]=back;bot=false;clearTimeout(shT)}if(first){const f=first;first=null;f()}document.querySelector('.main').classList.toggle('shr',m==='shr');$('moBox').hidden=true;if(m!=='exp')xbox(false);
   if(m!=='exp'&&cur?.virtual){[cur,ply]=back;bot=false}
   mode=m;ver++;clear();document.querySelector('.main').classList.toggle('exp',m==='exp');$('exEnd').textContent=m==='exp'?'Restart':'Done';
   if(m==='exp')return enterXp();
@@ -504,7 +508,7 @@ $('all').onclick=()=>{every=!every;ver++;$('all').setAttribute('aria-pressed',ev
 const step=d=>{if(!cur)return;
   if(ex){if(d<0)back1();else if(ex.redo?.length)exMove(ex.redo[ex.redo.length-1],true);return}
   if(att){if(att.wait)return;if(d<0){clear(1);draw()}else if(att.reply)exMove(att.reply);return}
-  ply=Math.max(0,Math.min(cur.mv.length,ply+d));clear();look=false;render()};
+  ply=Math.max(0,Math.min(cur.mv.length,ply+d));clear();look=false;if(d>0&&ply)slideTo(cur.mv[ply-1].to);render()};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
 $('list').onclick=e=>{const b=e.target.closest('.m');if(!b)return;cur=games[b.dataset.g];ply=+b.dataset.p;clear();render();if(innerWidth<800)$('board').scrollIntoView({block:'start'})};
@@ -566,10 +570,10 @@ $('copy').onclick=async()=>{
   $('copy').textContent=ok?'Copied':'Copy failed';setTimeout(()=>$('copy').textContent='Copy for AI',1800)};
 // preferences: openings, lines, favorites and puzzle progress
 let cloud=null,touched=false,timer=0;
-const prefs=()=>({xp,focus,favs:[...favs],done,lines:$('lines').value});
+const prefs=()=>({xp,focus,moms,favs:[...favs],done,lines:$('lines').value});
 function savePrefs(own){if(own)touched=true;try{localStorage.schoolmate=JSON.stringify(prefs())}catch{}
   if(cloud){clearTimeout(timer);timer=setTimeout(()=>cloud.set({json:JSON.stringify(prefs())}).catch(()=>{}),600)}}
-function adopt(p){if(!p)return;if(p.xp&&/^[wb]$/.test(p.xp.side)&&!cur?.virtual)xp={w:PICKS.has(p.xp.w)?p.xp.w:'',b:PICKS.has(p.xp.b)?p.xp.b:'',v:String(p.xp.v||''),l:String(p.xp.l||''),side:p.xp.side};if(Array.isArray(p.focus))focus=p.focus.filter(f=>f?.n&&/^[wb]$/.test(f.s));if(typeof p.lines==='string')$('lines').value=p.lines;favs=new Set([...favs,...(p.favs||[])]);done={...p.done,...done}}
+function adopt(p){if(!p)return;if(p.xp&&/^[wb]$/.test(p.xp.side)&&!cur?.virtual)xp={w:PICKS.has(p.xp.w)?p.xp.w:'',b:PICKS.has(p.xp.b)?p.xp.b:'',v:String(p.xp.v||''),l:String(p.xp.l||''),side:p.xp.side};if(Array.isArray(p.focus))focus=p.focus.filter(f=>f?.n&&/^[wb]$/.test(f.s));if(typeof p.lines==='string')$('lines').value=p.lines;favs=new Set([...favs,...(p.favs||[])]);if(Array.isArray(p.moms))for(const m of p.moms)if(readMoment(m?.d)&&!moms.some(x=>x.id===m.id))moms.push(m);done={...p.done,...done}}
 function refresh(){loadBook();games.forEach(regroup);ver++;fillPickers();drawFocus();if(cur?.virtual){back=[shown()[0]||null,0];return draw()}if(!cur||!shown().includes(cur)){cur=shown()[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear()}render()}
 // openings being studied
 const POPULAR=['Vienna Game','Italian Game','Ruy Lopez',"King's Gambit",'Scotch Game','London System',"Queen's Gambit Declined",'Sicilian Defense','Sicilian Defense: Najdorf Variation','French Defense','Caro-Kann Defense','Scandinavian Defense',"King's Indian Defense",'Grünfeld Defense','Nimzo-Indian Defense','Dutch Defense','Slav Defense','Benoni Defense','English Opening'];
@@ -627,15 +631,113 @@ function varRows(){variations();const top=xp.v&&varList().find(x=>x.n===xp.v);if
   const subs=xp.v?varList(xp.v):[];if(xp.l&&!subs.some(x=>x.n===xp.l))xp.l='';
   return xp.l?subs.find(x=>x.n===xp.l):top}
 const nameOf=x=>{const g={fens:x.fens,mv:x.mv,side:xp.side};identify(g);return g};
-function loadLine(){bot=false;sel=att=null;checking++;const pickd=varRows();ex=pickd?playPath(pickd.p):meet(xp.w,xp.b);const g=nameOf(ex),got=n=>!n||g.path.some(p=>under(p.n,n)),t=[];
+function loadLine(){bot=false;sel=att=null;checking++;const pickd=varRows();const all=pickd?playPath(pickd.p):meet(xp.w,xp.b),g=nameOf(all),p=all.mv.map(uciOf);
+  ex={fens:[all.fens[0]],mv:[],ev:[],redo:[...p].reverse(),line:{n:g.name,p,san:all.mv.map(m=>m.san)},guide:''}; // start from move one, with the line ready to play
+  const got=n=>!n||g.path.some(p=>under(p.n,n)),t=[];
   if(pickd){if(!pickd.fits&&vix.other)t.push(`${vix.other===xp.w?'White':'Black'} has to play different moves from the ${vix.other} to get here.`)}
   else if(!fit(xp.w,xp.b))t.push(`The ${xp.b} only happens after 1. ${PICKS.get(xp.b).p[0]}, so it can't meet the ${xp.w}. Pick another defense to see a real matchup.`);
   else if(xp.w&&xp.b&&!(got(xp.w)&&got(xp.b)))t.push('This matchup has no single name of its own, so the bar above shows the closest one.');
-  if(!pickd&&xp.w){const did=ex.mv.filter(m=>m.color==='w').map(m=>m.san),left=PICKS.get(xp.w).p.filter((m,i)=>i%2===0&&!did.includes(m));if(left.length&&fit(xp.w,xp.b))t.push(`White still has ${left.join(', ')} to play for the ${xp.w}.`)}
+  if(!pickd&&xp.w){const did=all.mv.filter(m=>m.color==='w').map(m=>m.san),left=PICKS.get(xp.w).p.filter((m,i)=>i%2===0&&!did.includes(m));if(left.length&&fit(xp.w,xp.b))t.push(`White still has ${left.join(', ')} to play for the ${xp.w}.`)}
   $('xnote').textContent=t.join(' ');draw();score()}
 function enterXp(){flip=false;$('flip').setAttribute('aria-pressed',false);back=[cur,ply];ply=0;const st=new Chess().fen();
   cur={virtual:true,mv:[],fens:[st],ev:[{cp:40,mate:null,best:'e2e4',pv:''}],bad:[],bri:[],path:[],side:xp.side,opp:xp.side==='w'?'Black':'White',name:'',code:'',date:'',res:'?',theory:0,dev:null};
   $('xside').value=xp.side;placeXp();$('xw').textContent=xp.w||'Anything';$('xb').textContent=xp.b||'Anything';openX('');loadLine()}
+// moments: save a position from a game, or send it to someone as a link
+let moms=[],first=null,shT=0,allBri=false;
+const HOME=location.origin+location.pathname;
+const pack=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unpack=t=>{try{return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))))}catch{return null}};
+function readMoment(o){ // links can come from anyone, so everything is checked before use
+  if(!o||typeof o!=='object'||typeof o.f!=='string'||!new Chess().validate_fen(o.f).valid)return null;
+  const c=new Chess(o.f),m=[];if(!c.moves().length)return null;for(const u of Array.isArray(o.m)?o.m.slice(0,8):[]){if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u)||!c.move(u,{sloppy:true}))break;m.push(u)}
+  const e=Array.isArray(o.e)&&Number.isFinite(o.e[0])?[o.e[0],Number.isFinite(o.e[1])?o.e[1]:null]:null;
+  return{f:o.f,m,e,k:Object.hasOwn(RT,o.k)?o.k:'',w:['me','opp','miss'].includes(o.w)?o.w:'',u:typeof o.u==='string'?o.u.slice(0,30):'',t:typeof o.t==='string'?o.t.slice(0,120):'',p:o.p?1:0}}
+function momentNow(){ // what's on the board right now, ready to save or send
+  if(!cur||(mode==='shr'&&!cur.sh))return null;const u=$('user').value.trim();
+  if(mode==='shr')return{id:'s'+hash(cur.sh.f),d:{...cur.sh}};
+  if(ex){const i=ex.fens.length-1,f=ex.fens[i],e=ex.ev[i];if(!i||new Chess(f).game_over())return null;return{id:'x'+hash(f),d:{f,m:(e?.pv||e?.best||'').split(' ').filter(Boolean).slice(0,5),e:e&&!e.err?[e.cp,e.mate]:null,k:'',w:'',u}}}
+  if(cur.demo||cur.virtual)return null;const i=look?ply:ply-1,m=cur.mv[i],e=cur.ev[i];if(!m||!e)return null;
+  const k=rates(cur)[i],bad=/Inacc|Mistake|Miss|Blunder/.test(k),me=m.color===cur.side;
+  return{id:id(cur,i),g:gid(cur),p:i,n:`${k}: ${no(i)} ${m.san}`,o:cur.opp,day:cur.date,k,d:{f:cur.fens[i],m:bad?(e.pv||e.best||'').split(' ').filter(Boolean).slice(0,5):cur.mv.slice(i,i+5).map(uciOf),e:[e.cp,e.mate],k:bad?'':k,w:bad?(me?'miss':''):me?'me':'opp',u}}}
+const hlRow=(x,saved)=>`<div class="hr"><button data-id="${esc(x.id)}">${x.k?icon(x.k):''}<span><strong>${esc(x.n||'Saved position')}</strong><span>${x.o?`vs ${esc(x.o)}, ${day(x.day)}`:x.d.u&&x.id[0]==='s'?`From ${esc(x.d.u)}`:'From the board'}</span></span></button>${saved?`<button data-rm="${esc(x.id)}" aria-label="Remove from highlights">✕</button>`:''}</div>`;
+const brilliants=()=>games.filter(g=>!g.demo).flatMap(g=>g.bri.map(i=>({id:id(g,i),g:gid(g),p:i,k:'Brilliant',n:`Brilliant: ${no(i)} ${g.mv[i].san}`,o:g.opp,day:g.date}))).filter(x=>!moms.some(m=>m.id===x.id));
+function drawMoment(pz){
+  const x=pz||(mode==='shr'&&!cur?.found)?null:momentNow(),on=!!x&&moms.some(m=>m.id===x.id);
+  $('moRow').hidden=!cur||cur.demo||pz||mode==='shr';$('moSave').disabled=$('moShare').disabled=!x;$('moSave').setAttribute('aria-pressed',on);$('moSave').textContent=on?'★ Saved':'Save moment';if(!x)$('moBox').hidden=true;
+  $('moShare').setAttribute('aria-expanded',!$('moBox').hidden);
+  $('hl').hidden=mode!=='rev';if(mode==='rev'){const B=brilliants(),h='<h2>My highlights</h2>'+(moms.map(m=>hlRow(m,true)).join('')||'<p class="mute">Nothing saved yet. Tap Save moment under the board when you see one you like.</p>')+(B.length?'<h3>Brilliant moves in your games</h3>'+B.slice(0,allBri?200:5).map(b=>hlRow(b)).join('')+(B.length>5&&!allBri?`<button data-all="1">Show all ${B.length}</button>`:''):'');
+    if($('hl').dataset.h!==h){$('hl').dataset.h=h;$('hl').innerHTML=h}}
+  $('shp').hidden=$('shHome').hidden=mode!=='shr';if(mode==='shr'&&cur?.sh)drawShared()}
+$('moSave').onclick=()=>{const x=momentNow();if(!x)return;moms=moms.some(m=>m.id===x.id)?moms.filter(m=>m.id!==x.id):[x,...moms].slice(0,200);savePrefs(true);draw()};
+$('moShare').onclick=()=>{$('moBox').hidden=!$('moBox').hidden;$('moOut').textContent='';$('moShare').setAttribute('aria-expanded',!$('moBox').hidden)};
+$('moList').onclick=()=>{if(mode!=='rev')setMode('rev');$('hl').scrollIntoView({block:'start'})};
+$('moBox').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const x=momentNow();if(!x)return;
+  const t=$('moMsg').value.trim(),p=+b.dataset.s,url=HOME+'#p='+pack({...x.d,t,p}),text=t||(p?'Can you find the move?':'Check out this move');
+  if(navigator.share&&HOME===location.origin+location.pathname)try{await navigator.share({title:'Schoolmate',text,url});return}catch(err){if(err.name==='AbortError')return}
+  let ok=true;try{await navigator.clipboard.writeText(url)}catch{const a=document.createElement('textarea');a.value=url;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
+  $('moOut').textContent=ok?'Link copied. Paste it to a friend.':'Copy this link: '+url};
+$('hl').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.all){allBri=true;return draw()}
+  if(b.dataset.rm){moms=moms.filter(m=>m.id!==b.dataset.rm);savePrefs(true);return draw()}
+  const x=[...moms,...brilliants()].find(m=>m.id===b.dataset.id),g=x&&games.find(g=>x.g&&gid(g)===x.g);if(!x)return;
+  if(g){$('pick').value='all';$('ph').value='';$('tf').value='all';ver++;cur=g;jump(x.p);scrollTo(0,0)}else openShared(x.d)};
+// a moment someone sent
+function openShared(o){const d=readMoment(o);if(!d)return false;
+  if(mode==='shr')setMode('rev');const f=d.f.split(' '),keepB=[cur,ply];setMode('shr');back=keepB;flip=false;tip=null;ply=0;
+  cur={virtual:true,sh:d,mv:[],fens:[d.f],ev:[d.e?{cp:d.e[0],mate:d.e[1],best:d.m[0]||'',pv:d.m.join(' ')}:undefined],bad:[],bri:[],path:[],side:f[1],opp:f[1]==='w'?'Black':'White',name:'',code:'',date:'',res:'?',theory:0,dev:null,off:(+f[5]-1)*2+(f[1]==='b'?1:0),found:false};
+  const me=cur;if(!cur.ev[0]||!d.m.length)evalFen(d.f,15).then(r=>{me.ev[0]=r;if(!d.m.length&&r.best)d.m=[r.best];if(cur===me)draw()}).catch(()=>{});
+  draw();scrollTo(0,0);return true}
+function drawShared(){const d=cur.sh,u=d.u||'A friend',side=cur.side==='w'?'White':'Black',what={Brilliant:'a brilliant move',Great:'a great move'}[d.k]||'this';
+  $('pz').hidden=$('cap').hidden=$('note').hidden=$('oi').hidden=true;$('tally').hidden=true;$('ob').hidden=true;$('exb').hidden=!ex||!!cur.show;$('key').hidden=true;$('best').hidden=!cur.found;if(!cur.found)$('bestT').hidden=true;$('exBot').hidden=!cur.found;
+  const intro=d.w==='me'?`${u} played ${what} here as ${side}.`:d.w==='opp'?`${u}'s opponent played ${what} here as ${side}.`:d.w==='miss'?`${u} missed the best move here as ${side}.`:`${u} sent you this position. ${side} to move.`;
+  let t,bs;
+  if(cur.show){t='Watch the board.';bs=[]}
+  else if(att){t=att.say;bs=att.wait?[]:[['again','Try again'],['show','Show me']]}
+  else if(cur.found==='you'){t='You found it!';bs=[['show','See how it went'],['over','Start over']]}
+  else if(cur.found){t='That was the move. Tap Auto to play on against Stockfish.';bs=[['show','Watch again'],['over','Try it yourself']]}
+  else if(d.p||cur.tryit){t='Can you find it? Tap a piece, then a square.';bs=[['show','Show me']]}
+  else{t='Hit play to see it, or try to find it first.';bs=[['show','Play'],['try','Let me try']]}
+  const h=`<p><strong>${esc(intro)}</strong>${d.t?`<span class="say">“${esc(d.t)}”</span>`:''}<span role="status">${esc(t)}</span></p><div>${bs.map(([k,x])=>`<button data-h="${k}">${x}</button>`).join('')}</div>`;
+  if($('shp').dataset.h!==h){$('shp').dataset.h=h;$('shp').innerHTML=h}}
+$('shHome').onclick=()=>{try{history.replaceState(null,'',location.pathname)}catch{}setMode('try')};
+$('shp').onclick=e=>{const k=e.target.closest('button')?.dataset.h;if(!k)return;scrollTo(0,0);
+  if(k==='again'){clear(1);return draw()}
+  if(k==='try'||k==='over'){cur.found=false;cur.tryit=true;bot=false;clear();return draw()}
+  if(k==='show'){const me=cur;clear();bot=false;cur.show=true;cur.found='shown';ex=base();draw();score();let i=0;const go=()=>{if(cur!==me||!ex)return;if(i>=me.sh.m.length){me.show=false;return draw()}exMove(me.sh.m[i++]);shT=setTimeout(go,1000)};shT=setTimeout(go,500)}};
+async function tryShared(from,to){
+  const g=cur,c=new Chess(g.fens[0]),x=c.move({from,to,promotion:'q'});sel=null;if(!x)return;const u=uciOf(x),s=g.side==='w'?1:-1;
+  if(u===g.sh.m[0]||c.in_checkmate()){g.found='you';ex=base();return exMove(u)}
+  const tok=++checking;att={san:x.san,from:x.from,to:x.to,fen:c.fen(),say:`Checking ${x.san}...`,wait:true};slideTo(x.to);draw();
+  let r;try{r=c.game_over()?{cp:0,mate:null,best:null}:await evalFen(c.fen(),14)}catch(err){if(tok===checking){att={...att,wait:false,say:err.message};draw()}return}
+  if(tok!==checking||cur!==g)return;const A=g.ev[0],near=A&&win(A.cp*s)-win(r.cp*s)<=5,rep=r.best&&new Chess(c.fen()).move(r.best,{sloppy:true});
+  att={...att,ev:r,wait:false,say:near?`${x.san} is strong too, but it's not the move. Keep looking.`:`${x.san} isn't it.`+(rep?` ${s>0?'Black':'White'} would reply ${rep.san}.`:'')};draw()}
+// guided lines: learn an opening by playing it
+let leadT=0;
+const onLine=()=>ex.mv.every((m,i)=>uciOf(m)===ex.line.p[i]),mine=()=>ex.fens[ex.fens.length-1].split(' ')[1]===xp.side;
+const gmOn=()=>mode==='exp'&&ex?.guide==='me'&&onLine()&&ex.mv.length<ex.line.p.length&&mine();
+const guideMove=()=>gmOn()?new Chess(ex.fens[ex.fens.length-1]).move(ex.line.p[ex.mv.length],{sloppy:true}):null;
+function lead(){ // play the next move of the line when it isn't yours to make
+  clearTimeout(leadT);if(mode!=='exp'||!ex?.guide||!onLine())return;const n=ex.mv.length,me=ex;
+  if(n>=ex.line.p.length){if(ex.guide==='play'){ex.guide='';draw()}return}
+  if(ex.guide==='me'&&mine())return;
+  leadT=setTimeout(()=>{if(ex===me&&ex.mv.length===n&&ex.guide&&mode==='exp')exMove(ex.line.p[n])},ex.guide==='play'?900:650)}
+function drawGuide(){
+  const L=mode==='exp'&&ex?.line?.p.length?ex.line:null,n=ex?.mv.length;let t='',bs=[];
+  if(L){const on=onLine(),done=n>=L.p.length;
+    if(!ex.guide){if(!n){t=' ';bs=[['me','Guide me'],['play','Play it out'],['jump','Jump there']]}}
+    else if(ex.guide==='play'){t=`<strong>${esc(L.n)}</strong><span>Move ${Math.floor(n/2)+1}</span>`;bs=[['stop','Stop']]}
+    else if(!on){const i=ex.mv.findIndex((m,j)=>uciOf(m)!==L.p[j]),end=i<0||i>=L.p.length;
+      if(end){t="<strong>You've finished the line.</strong><span>Everything from here is your own.</span>";bs=[['again','Go again']]}
+      else{t=`<strong>That leaves the line.</strong><span>You played ${esc(ex.mv[i].san)}. The line plays ${esc(L.san[i])} here.</span>`;bs=[['back','Go back'],['stop','Keep exploring']]}}
+    else if(done){t=`<strong>That's the whole line. Nice.</strong><span>${esc(L.n)}. Keep playing from here, or go again.</span>`;bs=[['again','Go again'],['stop','Keep exploring']]}
+    else if(mine()){const m=guideMove();t=`<strong>Play ${esc(L.san[n])}</strong><span>${esc(words(m))}. Your move, ${Math.floor(n/2)+1} of ${Math.ceil(L.p.length/2)}.</span>`;bs=[['stop','Stop']]}
+    else{t=`<strong>Good. ${xp.side==='w'?'Black':'White'} plays ${esc(L.san[n])}.</strong><span>Watch the board.</span>`;if(!n)t=t.replace('Good. ','');bs=[['stop','Stop']]}}
+  document.querySelector('.main').classList.toggle('led',!!L&&!!ex.guide);const h=t&&`${t===' '?'':`<p>${t}</p>`}<div>${bs.map(([k,x])=>`<button data-g="${k}">${x}</button>`).join('')}</div>`;$('guide').hidden=!h;if($('guide').dataset.h!==h){$('guide').dataset.h=h;$('guide').innerHTML=h}}
+$('guide').onclick=e=>{const k=e.target.closest('button')?.dataset.g;if(!k)return;scrollTo(0,0);const L=ex.line;
+  if(k==='jump'){const a=playPath(L.p);ex={...a,line:L,guide:'',redo:[]};draw();return score()}
+  if(k==='stop'){ex.guide='';clearTimeout(leadT);return draw()}
+  if(k==='back'){const i=ex.mv.findIndex((m,j)=>uciOf(m)!==L.p[j]);while(ex.mv.length>i)undo();ex.redo=L.p.slice(i).reverse();draw();return lead()}
+  if(k==='again')ex={fens:[ex.fens[0]],mv:[],ev:[],redo:[...L.p].reverse(),line:L,guide:'me'};
+  bot=false;ex.guide=k==='play'?'play':'me';sel=null;draw();score();lead()};
 const placeXp=()=>{const s=$('xpside'),g=$('xg');if(innerWidth<=800){$('lstrip').after(s);$('exb').after(g)}else{$('right').prepend(s);s.append(g)}};
 addEventListener('resize',()=>{if(mode==='exp')placeXp()});
 function been(){ // every position from your games, up to move 20
@@ -723,6 +825,10 @@ try{$('user').value=localStorage.chessUser||'';const p=JSON.parse(localStorage.s
 loadBook();
 const sanLine=(fen,pv)=>{const c=new Chess(fen),o=[];for(const u of (pv||'').trim().split(/\s+/).slice(0,8)){const m=c.move(u,{sloppy:true});if(!m)break;o.push(m.san)}return o.join(' ')};
 let saved=null;try{saved=JSON.parse(localStorage.omfGames||'null')}catch{}
-if(saved?.games?.length){owner=saved.user;games=saved.games.map(restore);ver++;fillPickers();cur=shown()[0];ply=stops(cur)[0]?.p??0;render();say(games.length+' saved games loaded. ',true);latest(true)}
-else{setup(true);start(async()=>[parse('[White "You"]\n[Black "Sample opponent"]\n[Result "0-1"]\n\n1. e4 e5 2. Nc3 Nf6 3. f4 d5 4. fxe5 Nxe4 5. d3 Qh4+ 6. g3 Nxg3 7. Nf3 Qh5 8. Nxd5 Bg4 9. Nf4 Bxf3 10. Nxh5 Bxh5 11. hxg3 Nc6 0-1','You')],true)}
+const demo=()=>start(async()=>[parse('[White "You"]\n[Black "Sample opponent"]\n[Result "0-1"]\n\n1. e4 e5 2. Nc3 Nf6 3. f4 d5 4. fxe5 Nxe4 5. d3 Qh4+ 6. g3 Nxg3 7. Nf3 Qh5 8. Nxd5 Bg4 9. Nf4 Bxf3 10. Nxh5 Bxh5 11. hxg3 Nc6 0-1','You')],true),
+  sent=()=>{const m=location.hash.match(/^#p=([\w-]+)$/);return!!m&&openShared(unpack(m[1]))};
+if(saved?.games?.length){owner=saved.user;games=saved.games.map(restore);ver++;fillPickers();cur=shown()[0];ply=stops(cur)[0]?.p??0;render();say(games.length+' saved games loaded. ',true);sent();latest(true)}
+else if(sent())first=()=>{setTimeout(()=>{setup(true);demo()})};
+else{setup(true);demo()}
+addEventListener('hashchange',sent);
 drawFocus();
