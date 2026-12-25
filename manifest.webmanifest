@@ -1,0 +1,22 @@
+{
+  "name": "Schoolmate",
+  "short_name": "Schoolmate",
+  "description": "Learn from your own chess games.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#17121d",
+  "theme_color": "#4b2464",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
