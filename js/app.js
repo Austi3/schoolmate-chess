@@ -638,6 +638,11 @@ function saveLines(){const{n,bad}=loadBook();refresh();if(bad.length){$('lineMsg
 const addLines=t=>{const have=new Set($('lines').value.split('\n').map(x=>x.trim()));$('lines').value=[$('lines').value.trim(),...t.filter(x=>!have.has(x))].filter(Boolean).join('\n');saveLines()};
 $('saveLines').onclick=saveLines;
 $('repFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const l=linesFromPgn(await f.text(),$('repSide').value);e.target.value='';if(l.length)addLines(l);else $('lineMsg').textContent='No lines found in that file.'};
+// the username is remembered as soon as it's typed
+let okT=0;
+$('user').oninput=()=>{const u=$('user').value.trim();try{if(u)localStorage.chessUser=u;else localStorage.removeItem('chessUser');$('userOk').textContent='';clearTimeout(okT);if(u)okT=setTimeout(()=>$('userOk').textContent='Saved',500)}catch{}};
+$('theme').value=document.documentElement.dataset.theme||'dark';
+$('theme').onchange=()=>{const v=$('theme').value;document.documentElement.dataset.theme=v;try{localStorage.schoolTheme=v}catch{}};
 let sure=0;
 $('forget').onclick=()=>{if(!sure){$('forget').textContent='Tap again to clear games, favorites and progress';sure=setTimeout(()=>{sure=0;$('forget').textContent='Clear saved games'},4000);return}
   clearTimeout(sure);sure=0;$('forget').textContent='Clear saved games';run++;try{localStorage.removeItem('omfGames')}catch{}done={};favs=new Set();savePrefs(true);games=[];cur=null;ver++;idle();clear();fillPickers();drawFocus();render();say('Saved games cleared.')};

@@ -20,6 +20,7 @@ Load the openings you're learning and your chess.com games. Stockfish finds your
 - **Has an opening explorer.** Pick an opening for White and one for Black, choose a named variation, play them against each other, and see the next moves with your own record on each.
 - **Names the opening live** as you move pieces, and shows the move that went off book.
 - **Keeps your favorite games** a tap away.
+- **Dark by default,** with a light option in settings.
 - **Copies your mistakes as text** you can paste into any AI chat to talk them through.
 
 Analysis runs in your browser. Your username goes to chess.com to fetch your games. Analyzed games, lines and puzzle progress are saved in that browser only.

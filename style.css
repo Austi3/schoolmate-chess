@@ -1,5 +1,6 @@
 [hidden]{display:none!important}
-:root{color-scheme:light dark;--bg:light-dark(#fff,#17121d);--ink:light-dark(#1f1528,#f2ecf7);--mute:light-dark(#665a70,#b3a6bf);--line:light-dark(#ddd3e4,#3b3046);--soft:light-dark(#f4eff8,#241b2d);--plum:#4b2464;--acc:light-dark(#c8321c,#ff8b73);--good:light-dark(#126b8f,#67c5ea)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=auto]{color-scheme:light dark}
+:root{color-scheme:dark;--bg:light-dark(#fff,#17121d);--ink:light-dark(#1f1528,#f2ecf7);--mute:light-dark(#665a70,#b3a6bf);--line:light-dark(#ddd3e4,#3b3046);--soft:light-dark(#f4eff8,#241b2d);--plum:#4b2464;--acc:light-dark(#c8321c,#ff8b73);--good:light-dark(#126b8f,#67c5ea)}
 
 *{box-sizing:border-box;min-width:0}
 
@@ -142,7 +143,7 @@ header a{color:#ffd166}
 /* board first */
 header.band{padding-block:8px}.bar{display:flex;align-items:center;gap:10px}#brand{margin:0;gap:10px;flex:none}#brand svg{width:40px;height:40px}#brand h1{font-size:24px}#brand p{display:none}
 .bar .tabs{margin:0 0 0 auto;gap:4px}.bar button{background:transparent;color:#fff;border-color:transparent;padding:6px 12px;font-size:15px}.bar .tabs button[aria-pressed=true]{background:#ffd166;color:#2a1438;border-color:#ffd166}#menu{border-color:#8e6aa8}#menu[aria-expanded=true]{background:#fff;color:#2a1438}
-#setup{padding:14px 0 6px}#setup input:not([type=file]),#setup select{height:46px}#closeSetup{width:100%;margin-top:14px}#sw{display:none}#sw.on,#setup:not([hidden])+#sw{display:block}#status{margin:8px 0 4px;min-height:0;font-size:15px}
+#setup{padding:14px 0 6px}.look{margin-top:14px;max-width:320px}#userOk{color:#ffd166;font-weight:600}#setup input:not([type=file]),#setup select{height:46px}#closeSetup{width:100%;margin-top:14px}#sw{display:none}#sw.on,#setup:not([hidden])+#sw{display:block}#status{margin:8px 0 4px;min-height:0;font-size:15px}
 main.band{padding-block:12px 28px}.gamebar{margin-bottom:8px}#gt{line-height:1.25;overflow:hidden}#gt strong,#gt span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gamebar #flt{font-size:15px;padding:6px 12px}#flt[aria-expanded=true],#xsum[aria-expanded=true]{border-color:var(--good);color:var(--good)}
 #xsum{display:block;width:100%;text-align:left;margin-bottom:8px;padding:5px 34px 5px 12px;line-height:1.25;position:relative}#xsum span{display:block;font-weight:400;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#xsum b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#xsum::after{content:"";position:absolute;right:14px;top:50%;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg)}
 .mat{padding:3px 10px;font-size:14px;line-height:18px}.mat .c{min-height:20px}.mat i{font-size:19px;line-height:20px;width:11px}
