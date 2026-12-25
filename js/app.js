@@ -45,6 +45,14 @@ function identify(g){ // every opening name the game passed through, who made th
 let focus=[]; // openings being studied: {n: name, s: 'w' or 'b'}
 const onFocus=(g,f)=>f.s===g.side&&g.path.some(p=>under(p.n,f.n));
 function regroup(g){g.opening=focus.find(f=>onFocus(g,f))?.n||family(g.name);deviate(g)}
+// clocks: seconds left after each move, from chess.com's notes in the PGN
+const clocks=pgn=>[...pgn.matchAll(/\[%clk (\d+):(\d+):([\d.]+)\]/g)].map(m=>+(m[1]*3600+m[2]*60+ +m[3]).toFixed(1));
+const speed=tc=>{if(!tc||tc==='-')return'';if(tc.includes('/'))return'daily';const[a,b]=tc.split('+').map(Number),t=a+40*(b||0);return t<180?'bullet':t<600?'blitz':'rapid'};
+const clockText=s=>{if(s<20)return'0:'+s.toFixed(1).padStart(4,'0');const x=Math.floor(s),h=Math.floor(x/3600),m=Math.floor(x/60)%60,z=String(x%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${z}`:`${m}:${z}`};
+function clockOf(g,k,p){ // one player's clock at a position, and what their last move cost or gained
+  if(!g?.ck)return'';const base=+g.tc.split('+')[0];let i=p-1;if(i>=0&&g.mv[i].color!==k)i--;
+  const now=i<0?base:g.ck[i],d=i===p-1&&i>=0?now-(i>1?g.ck[i-2]:base):null,r=d===null?'':Math.abs(d)<10?Math.round(d*10)/10:Math.round(d);
+  return`<span class="ck${now<Math.max(10,base*.1)?' low':''}">${d===null?'':`<small>${r>0?'+':r<0?'\u2212':''}${Math.abs(r)}s</small> `}${clockText(now)}</span>`}
 function parse(pgn,user){
   const h={};pgn.replace(/^\s*\[(\w+)\s+"(.*)"\]\s*$/gm,(_,k,v)=>h[k]=v);
   if(h.FEN)return null;
@@ -59,7 +67,8 @@ function parse(pgn,user){
   const side=W.toLowerCase()===u?'w':B.toLowerCase()===u?'b':null;if(!side)return null;
   const r=h.Result,res=r==='1/2-1/2'?'D':r==='1-0'?(side==='w'?'W':'L'):r==='0-1'?(side==='b'?'W':'L'):'?';
   const eco=(h.ECOUrl||'').split('/').pop()||h.Opening||'';
-  const g={mv,fens,side,res,eco,t:(h.UTCDate||h.Date||'').replace(/\./g,'-')+' '+(h.UTCTime||''),opp:side==='w'?B:W,date:(h.UTCDate||h.Date||'').replace(/\./g,'-'),link:h.Link||'',ev:[],bad:[],bri:[],dev:null};
+  const g={mv,fens,side,res,eco,t:(h.UTCDate||h.Date||'').replace(/\./g,'-')+' '+(h.UTCTime||''),opp:side==='w'?B:W,date:(h.UTCDate||h.Date||'').replace(/\./g,'-'),link:h.Link||'',ev:[],bad:[],bri:[],dev:null,tc:h.TimeControl||''};
+  const ck=clocks(pgn);if(ck.length===mv.length&&speed(g.tc)!=='daily'&&g.tc)g.ck=ck;
   identify(g);regroup(g);return g;
 }
 async function api(u,quiet){
@@ -85,7 +94,7 @@ function manual(){
     return`<a target="_blank" rel="noopener" href="https://api.chess.com/pub/player/${u}/games/${x.getFullYear()}/${m}/pgn">${x.toLocaleString('en',{month:'long',year:'numeric'})}</a>`}).join(', ')}
 let hush=0;
 const say=(t,quiet)=>{$('status').textContent=t;clearTimeout(hush);$('sw').classList.toggle('on',!quiet);if(!quiet)hush=setTimeout(()=>{if($('bar').hidden&&$('stop').hidden)$('sw').classList.remove('on')},9000)};
-const setup=on=>{$('setup').hidden=!on;$('menu').setAttribute('aria-expanded',on)};
+const setup=on=>{$('setup').hidden=!on;document.body.classList.toggle('set',on);if(on)scrollTo(0,0);$('menu').setAttribute('aria-expanded',on)};
 $('menu').onclick=()=>setup($('setup').hidden);$('closeSetup').onclick=()=>{setup(false);scrollTo(0,0)};
 $('flt').onclick=()=>{const on=$('filters').hidden;$('filters').hidden=!on;$('flt').setAttribute('aria-expanded',on)};
 const VAL={p:1,n:3,b:3,r:5,q:9,k:99};
@@ -111,6 +120,8 @@ function fillPickers(){
   const by=new Map();for(const g of games){const k=g.opening+'|'+g.side;by.set(k,(by.get(k)||0)+1)}
   const v=$('pick').value,favN=games.filter(isFav).length;
   $('pick').innerHTML=(focus.length?`<option value="focus">My openings (${games.filter(g=>focus.some(f=>onFocus(g,f))).length})</option>`:'')+`<option value="all">All games (${games.length})</option><option value="fav">Favorites (${favN})</option>`+
+    (r=>r.length?'<optgroup label="Work on">'+r.map(x=>`<option value="${x.v}">${x.t} (${x.n})</option>`).join('')+'</optgroup>':'')(recommend().filter(x=>REC[x.v]))+
+    (focus.length?'<optgroup label="Openings I\'m learning">'+focus.map(f=>`<option value="f:${esc(f.n)}|${f.s}">${esc(f.n)} as ${f.s==='w'?'White':'Black'} (${games.filter(g=>onFocus(g,f)).length})</option>`).join('')+'</optgroup>':'')+
     '<optgroup label="By opening">'+[...by].sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<option value="${esc(k)}">${esc(k.slice(0,-2))} as ${k.endsWith('w')?'White':'Black'} (${n})</option>`).join('')+'</optgroup>';
   $('pick').value=v;if($('pick').selectedIndex<0)$('pick').selectedIndex=0;
 }
@@ -138,7 +149,7 @@ const same=(a,b)=>a.link?a.link===b.link:a.t===b.t&&a.opp===b.opp&&a.mv.length==
 const newest=()=>games.sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:0);
 function keep(){
   const all=games.filter(g=>!g.demo&&!g.base).slice(0,600).map(g=>{const near=new Set(g.bad.flatMap(b=>[b.ply,b.ply+1]));
-    return{u:g.mv.map(uciOf).join(' '),pgn:g.mv.map(m=>m.san).join(' '),side:g.side,res:g.res,eco:g.eco,t:g.t,opp:g.opp,date:g.date,link:g.link,bad:g.bad,bri:g.bri,ev:g.ev.map((e,i)=>({cp:e.cp,mate:e.mate,best:e.best,pv:near.has(i)?(e.pv||'').split(' ').slice(0,6).join(' '):''}))}});
+    return{u:g.mv.map(uciOf).join(' '),pgn:g.mv.map(m=>m.san).join(' '),side:g.side,res:g.res,eco:g.eco,t:g.t,opp:g.opp,date:g.date,link:g.link,tc:g.tc,ck:g.ck,bad:g.bad,bri:g.bri,ev:g.ev.map((e,i)=>({cp:e.cp,mate:e.mate,best:e.best,pv:near.has(i)?(e.pv||'').split(' ').slice(0,6).join(' '):''}))}});
   for(let n=all.length;n>0;n=Math.floor(n/2))try{localStorage.omfGames=JSON.stringify({user:owner,games:all.slice(0,n)});return}catch{}
 }
 function replay(sans,ucis){ // rebuild positions from stored moves without re-checking legality, which is far faster
@@ -242,18 +253,41 @@ const rates=g=>g.rt??=g.mv.map((_,i)=>rate(g,i,true));
 const greats=g=>g.gr??=g.mv.map((m,i)=>m.color===g.side&&rate(g,i)==='Great'?i:-1).filter(i=>i>=0);
 function tagMiss(g){ // a miss: they slipped, and this move let them off without making things worse than before
   const s=g.side==='w'?1:-1;for(const b of g.bad){const i=b.ply;if(i&&lost(g,i-1)>=10&&win(g.ev[i+1].cp*s)>=win(g.ev[i-1].cp*s)-5)b.kind='Miss'}}
+const wdl=a=>['W','D','L'].map(r=>a.filter(g=>g.res===r).length+r).join('\u00a0'),pct=a=>Math.round(100*a.reduce((t,g)=>t+(g.res==='W'?1:g.res==='D'?.5:0),0)/a.length)+'%';
+const day=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(d);return m?`${+m[2]}/${+m[3]}/${m[1].slice(2)}`:d||''}; // 12/25/26
+const result=g=>`<b class="res ${g.res==='W'?'won':g.res==='L'?'lost':''}">${({W:'Won',L:'Lost',D:'Draw'})[g.res]||'Unfinished'}</b>`;
 const phase=(g,p)=>p<24?'early':(g.fens[p].split(' ')[0].match(/[qrbn]/gi)||[]).length<=6?'end':'mid', PH=['early','mid','end'];
-let flip=false,bot=false,look=true,tip=false,every=false,mode='try',ver=0,sel=null,att=null,ex=null,hinted=false,done={},checking=0;
+let flip=false,bot=false,look=true,tip=null,every=false,mode='try',ver=0,sel=null,att=null,ex=null,hinted=false,done={},checking=0;
 const gid=g=>g.link||g.opp+g.date+g.mv.length,id=(g,p)=>gid(g)+'#'+p;
 let favs=new Set();const isFav=g=>favs.has(gid(g));
 const isPz=(g,p)=>mode==='try'&&!!g&&g.bad.some(b=>b.ply===p);
 const open=(g,p)=>isPz(g,p)&&!done[id(g,p)];
 const mark=v=>{done[id(cur,ply)]=v;savePrefs()};
 const pk=()=>$('pick').value,ph=()=>$('ph').value;
-const fits=g=>{const v=pk();return v==='all'||(v==='focus'?focus.some(f=>onFocus(g,f)):v==='fav'?isFav(g):
-  g.opening+'|'+g.side===v)};
-const stops=g=>{if(g.sv===ver)return g.sl;g.sv=ver;
-  return g.sl=!fits(g)?[]:(ph()?moments(g).filter(x=>phase(g,x.p)===ph()):keys(g)).filter(x=>mode!=='try'||isPz(g,x.p))};
+// recommended practice: the few things costing you the most, each a set of your own puzzles
+const at=(fen,q)=>{let x=0;for(const ch of fen.split(' ')[0].split('/')[8-q[1]]){if(+ch)x+=+ch;else x++;if(x>q.charCodeAt(0)-97)return+ch?'':ch.toLowerCase()}return''};
+const REC={'r:mate':(g,b)=>{const e=g.ev[b.ply];return e.mate!==null&&e.mate*(g.side==='w'?1:-1)>0&&Math.abs(e.mate)<=3},
+  'r:hang':(g,b)=>{const r=g.ev[b.ply+1]?.best;return!!r&&!g.mv[b.ply].captured&&!REC['r:mate'](g,b)&&/[nbrq]/.test(at(g.fens[b.ply+1],r.slice(2,4)))}};
+let recMemo={};
+function recommend(){
+  const real=games.filter(g=>!g.demo),k=real.length+'|'+focus.map(f=>f.n+f.s).join();if(recMemo.k===k)return recMemo.v;const v=[];
+  const by=new Map();for(const g of real){const o=g.opening+'|'+g.side;by.has(o)?by.get(o).push(g):by.set(o,[g])}
+  const worst=[...by].filter(([,a])=>a.length>=4).map(([o,a])=>({o,a,s:parseInt(pct(a)),n:a.reduce((t,g)=>t+g.bad.length,0)})).filter(x=>x.s<50&&x.n).sort((x,y)=>(50-y.s)*y.a.length-(50-x.s)*x.a.length)[0];
+  if(worst)v.push({v:worst.o,t:brief1(worst.o.slice(0,-2),24),as:worst.o.endsWith('w')?'as White, ':'as Black, ',d:`${worst.o.slice(0,-2)} is where you lose the most points: ${wdl(worst.a)}.`,n:worst.n});
+  for(const[r,t,d]of[['r:hang','Loose pieces',n=>`After each of these moves, their best reply takes one of your pieces.`],['r:mate','Missed mates',n=>`You had checkmate in three or less in each of these.`]]){
+    const n=real.reduce((s,g)=>s+g.bad.filter(b=>REC[r](g,b)).length,0);if(n>1)v.push({v:r,t,d:d(n),n})}
+  recMemo={k,v};return v}
+function drawRecs(){
+  const v=mode==='try'?recommend():[];$('recs').hidden=!v.length;if(!v.length)return;const on=pk();
+  const act=v.find(x=>x.v===on),h='<span>Work on</span>'+v.map(x=>`<button data-v="${esc(x.v)}" aria-pressed="${x===act}"><strong>${esc(x.t)}</strong><span>${x.as||''}${x.n} puzzle${x.n>1?'s':''}</span></button>`).join('')+(act?'<button data-v="all"><strong>Everything</strong><span>All puzzles</span></button>':'');
+  if($('recs').dataset.h!==h){$('recs').dataset.h=h;$('recs').innerHTML=h} // unchanged: keep the row's scroll position
+  if(act)$('prog').textContent=act.d+' '+$('prog').textContent}
+function practice(v){if(mode!=='try')setMode('try');$('ph').value='';$('tf').value='all';if(![...$('pick').options].some(o=>o.value===v))return;$('pick').value=v;$('pick').onchange();scrollTo(0,0)}
+$('recs').onclick=e=>{const b=e.target.closest('button');if(b)practice(b.dataset.v)};
+const fits=g=>{const v=pk(),s=$('tf').value;return(s==='all'||speed(g.tc)===s)&&(v==='all'||(REC[v]?g.bad.some(b=>REC[v](g,b)):v.startsWith('f:')?onFocus(g,{n:v.slice(2,-2),s:v.slice(-1)}):(v==='focus'?focus.some(f=>onFocus(g,f)):v==='fav'?isFav(g):
+  g.opening+'|'+g.side===v)))};
+const stops=g=>{if(g.sv===ver)return g.sl;g.sv=ver;const R=REC[pk()];
+  return g.sl=!fits(g)?[]:(R?moments(g).filter(x=>g.bad.some(b=>b.ply===x.p&&R(g,b))):ph()?moments(g).filter(x=>phase(g,x.p)===ph()):mode==='try'&&pk().includes('|')?moments(g):keys(g)).filter(x=>mode!=='try'||isPz(g,x.p))};
 const shown=()=>{const l=games.filter(g=>stops(g).length||(g===cur&&mode==='rev'&&fits(g)));return l.length?l:games.filter(fits)};
 const spot=()=>look||!ply||open(cur,ply)?ply:ply-1;
 const clear=keep=>{if(!keep)look=true;sel=att=ex=null;lastSay='';hinted=false;checking++};
@@ -262,24 +296,25 @@ const keys=g=>{const m=moments(g);
 const seen=g=>every?moments(g):stops(g);
 function render(){
   const inn=games.filter(fits),rec=(list,k)=>{const by=new Map();for(const g of list){const n=k(g);if(n)by.has(n)?by.get(n).push(g):by.set(n,[g])}return[...by].sort((a,b)=>b[1].length-a[1].length)};
-  const wdl=a=>['W','D','L'].map(r=>a.filter(g=>g.res===r).length).join('-'),pct=a=>Math.round(100*a.reduce((t,g)=>t+(g.res==='W'?1:g.res==='D'?.5:0),0)/a.length)+'%';
+  const pl=a=>a.length+' game'+(a.length>1?'s':'');
   const side=g=>g.side==='w'?'White':'Black',none='<tr><td colspan="5" class="mute">Results appear here as each game finishes.</td></tr>';
-  $('sum').innerHTML=rec(inn,g=>g.opening+'|'+g.side).slice(0,12).map(([k,a])=>`<tr><td><button class="link" data-k="${esc(k)}">${esc(k.slice(0,-2))}</button> <span class="mute">${side(a[0])}</span></td><td>${a.length}</td><td class="nw">${wdl(a)}</td><td>${pct(a)}</td><td>${(a.reduce((t,g)=>t+g.bad.length,0)/a.length).toFixed(1)}</td></tr>`).join('')||none;
-  $('opp').innerHTML=rec(inn.filter(g=>g.oppN),g=>g.oppN+'|'+g.side).slice(0,12).map(([k,a])=>`<tr><td><button class="link" data-n="${esc(k.slice(0,-2))}" data-s="${a[0].side}">${esc(k.slice(0,-2))}</button> <span class="mute">you had ${side(a[0])}</span></td><td>${a.length}</td><td class="nw">${wdl(a)}</td><td>${pct(a)}</td></tr>`).join('')||none;
+  $('sum').innerHTML=rec(inn,g=>g.opening+'|'+g.side).slice(0,12).map(([k,a])=>`<tr><td><button class="link" data-k="${esc(k)}">${esc(k.slice(0,-2))}</button><span class="sub">As ${side(a[0])}, ${pl(a)} <b class="nw">${wdl(a)}</b></span></td><td>${pct(a)}</td><td>${(a.reduce((t,g)=>t+g.bad.length,0)/a.length).toFixed(1)}</td></tr>`).join('')||none;
+  $('opp').innerHTML=rec(inn.filter(g=>g.oppN),g=>g.oppN+'|'+g.side).slice(0,12).map(([k,a])=>`<tr><td><button class="link" data-n="${esc(k.slice(0,-2))}" data-s="${a[0].side}">${esc(k.slice(0,-2))}</button><span class="sub">You had ${side(a[0])}, ${pl(a)} <b class="nw">${wdl(a)}</b></span></td><td>${pct(a)}</td></tr>`).join('')||none;
   const vis=shown(),at=Math.max(0,vis.indexOf(cur)),lo=Math.floor(at/10)*10;
-  $('list').innerHTML=(vis.length>10?`<p class="mute gs">Games ${lo+1} to ${Math.min(lo+10,vis.length)} of ${vis.length}</p>`:'')+vis.slice(lo,lo+10).map(g=>[g,games.indexOf(g)]).map(([g,i])=>`<div class="g"><h3>${isFav(g)?'<span class="star" aria-label="Favorite">★</span> ':''}${esc(g.name)} <span>vs ${esc(g.opp)}, ${g.res==='W'?'won':g.res==='L'?'lost':g.res==='D'?'drew':'unfinished'} ${esc(g.date)}</span></h3>${
+  $('list').innerHTML=(vis.length>10?`<p class="mute gs">Games ${lo+1} to ${Math.min(lo+10,vis.length)} of ${vis.length}</p>`:'')+vis.slice(lo,lo+10).map(g=>[g,games.indexOf(g)]).map(([g,i])=>`<div class="g"><h3>${isFav(g)?'<span class="star" aria-label="Favorite">★</span> ':''}${esc(g.name)} <span>vs ${esc(g.opp)} ${result(g)} ${day(g.date)}</span></h3>${
     ''}${seen(g).map(x=>`<button class="m ${x.c}" data-g="${i}" data-p="${x.p}" aria-current="${g===cur&&spot()===x.p}">${`<b>${x.c==='dv'?'':icon(x.k)}${x.k}</b>`}<span>${open(g,x.p)?`${no(x.p)} you played ${esc(g.mv[x.p].san)}. Find better.`:x.t}</span><span>${x.r}</span></button>`).join('')||'<p class="mute">Nothing big. Clean game.</p>'}</div>`).join('');
   $('copy').disabled=!games.length;
   $('savedRow').hidden=!games.some(g=>!g.demo);
   draw();
 }
-const GL={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+// pieces are drawn shapes, not text: phones swap the pawn character for an emoji
+document.body.insertAdjacentHTML('beforeend','<svg width="0" height="0" style="position:absolute" aria-hidden="true">'+Object.entries(PIECE_ART).map(([k,v])=>`<symbol id="pc-${k}" viewBox="0 0 45 45">${v}</symbol>`).join('')+'</svg>');
 function draw(){
   const pz=open(cur,ply),fw=pz||look,at0=fw?ply:ply-1,hid=!fw&&open(cur,at0),lm=ex?ex.mv[ex.mv.length-1]:att||cur?.mv[ply-1],f=(cur?.side==='b')!==flip,c=new Chess(ex?ex.fens[ex.fens.length-1]:att?att.fen:cur?cur.fens[ply]:undefined),xy=s=>{const x=s.charCodeAt(0)-97,y=8-s[1];return f?[7-x,7-y]:[x,y]};
   let o='';const lab=(x,y,t,d)=>`<text x="${x}" y="${y}" font-size="17" fill="${d?'#fff':'#4b2464'}" font-family="sans-serif">${t}</text>`;
   for(let y=0;y<8;y++)for(let x=0;x<8;x++){const s='abcdefgh'[f?7-x:x]+(f?y+1:8-y),d=(x+y)%2,p=c.get(s);
     o+=`<rect x="${x*100}" y="${y*100}" width="100" height="100" fill="${lm&&(s===lm.from||s===lm.to)?(d?'#c79a35':'#f3da85'):d?'#8e6aa8':'#efe6f5'}"/>`+(x?'':lab(5,y*100+20,s[1],d))+(y<7?'':lab(x*100+84,793,s[0],d));
-    if(p)o+=`<text x="${x*100+50}" y="${y*100+80}" font-size="82" text-anchor="middle" font-family="'Segoe UI Symbol','Apple Symbols','DejaVu Sans',sans-serif" fill="${p.color==='w'?'#fff':'#1f1528'}" stroke="${p.color==='w'?'#1f1528':'#efe6f5'}" stroke-width="2.5" paint-order="stroke">${GL[p.type]}\uFE0E</text>`}
+    if(p)o+=`<use href="#pc-${p.color+p.type}" x="${x*100+4}" y="${y*100+4}" width="92" height="92"/>`}
   const arr=(a,b,col)=>{const[p,q]=[xy(a),xy(b)].map(v=>v.map(n=>n*100+50)),dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy),ux=dx/l,uy=dy/l,e=[q[0]-ux*34,q[1]-uy*34];
     return`<g opacity=".85"><path d="M${p}L${e}" stroke="${col}" stroke-width="15"/><path d="M${[q[0]-ux*2,q[1]-uy*2]}L${[e[0]-uy*24,e[1]+ux*24]}L${[e[0]+uy*24,e[1]-ux*24]}Z" fill="${col}"/></g>`};
   const mk=(q,h)=>{const[x,y]=xy(q);return h==='sq'?`<rect x="${x*100+4}" y="${y*100+4}" width="92" height="92" fill="none" stroke="#e08a00" stroke-width="8"/>`:`<circle cx="${x*100+50}" cy="${y*100+50}" r="${c.get(q)?44:14}" fill="${c.get(q)?'none':'#e08a00'}" stroke="#e08a00" stroke-width="7"/>`};
@@ -288,15 +323,18 @@ function draw(){
   else if(pz){
     if(att){if(att.reply)o+=arr(att.reply.slice(0,2),att.reply.slice(2,4),'#d93a1f')}
     else if(hinted)o+=mk(e.best.slice(0,2),'sq')
-  }else if(fw&&b&&e.best)o+=arr(e.best.slice(0,2),e.best.slice(2,4),'#0f7fae');
+  }else if(fw&&b&&e.best&&tip!==false)o+=arr(e.best.slice(0,2),e.best.slice(2,4),'#0f7fae');
   if(m&&fw&&!pz&&!ex)o+=arr(m.from,m.to,b?'#d93a1f':'#6b6072');
-  const pin=(k,q)=>{if(!k)return;const[x,y]=xy(q);o+=icon(k,`x="${x*100+55}" y="${y*100+1}" width="44" height="44"`)};
+  const pin=(k,q,left)=>{if(!k)return;const[x,y]=xy(q);o+=icon(k,`x="${x*100+(left?1:55)}" y="${y*100+1}" width="44" height="44"`)};
+  const own=ex&&bot&&ex.mv.length>1&&ex.mv[ex.mv.length-1].color!==cur.side?ex.mv.length-2:-1; // against Stockfish, your own move keeps its icon after the reply
+  if(own>=0){const A=own?ex.ev[own]:cur.ev[ply],B=ex.ev[own+1],l=ex.mv[own];if(A&&B&&!A.err&&!B.err)pin(rateTry(A,B,ex.fens[own],l,ex.fens[own+1]),l.to,l.to===ex.mv[own+1].to)}
   if(ex){if(ex.mv.length){const i=ex.mv.length-1,A=i?ex.ev[i]:cur.ev[ply],B=c.in_checkmate()?{cp:c.turn()==='w'?-10000:10000}:c.game_over()?{cp:0}:ex.ev[i+1],l=ex.mv[i];
-    if(A&&B&&!A.err&&!B.err)pin(rateTry(A,B,ex.fens[i],l,ex.fens[i+1]),l.to)}}
+    const k=mode==='exp'&&kind(ex.fens[i],l,ex.fens[i+1],A);if(k)pin(k,l.to);else if(A&&B&&!A.err&&!B.err)pin(rateTry(A,B,ex.fens[i],l,ex.fens[i+1]),l.to)}}
   else if(att){if(att.ev)pin(rateTry(cur.ev[ply],att.ev,cur.fens[ply],att),att.to)}
-  else if(m&&!pz){pin(rates(cur)[at0],m.to);if(fw&&b&&e.best&&e.best.slice(2,4)!==m.to)pin('Best',e.best.slice(2,4))}
+  else if(m&&!pz){pin(rates(cur)[at0],m.to);if(fw&&b&&tip!==false&&e.best&&e.best.slice(2,4)!==m.to)pin('Best',e.best.slice(2,4))}
   const bv=ex?ex.ev[ex.fens.length-1]:cur?.ev[ply],free=cur&&(ex||!pz);
-  $('best').hidden=!free;$('bestT').hidden=!free||!tip;$('best').setAttribute('aria-pressed',tip);$('best').textContent=tip?'Hide best move':'Show best move';
+  const auto1=!ex&&fw&&!pz&&!!b,shows=tip??auto1; // mistakes show the better move until you hide it
+  $('best').hidden=!free;$('bestT').hidden=!free||!tip;$('best').setAttribute('aria-pressed',shows);for(const k of['aria-label','title'])$('best').setAttribute(k,shows?'Hide best move':'Show best move');$('best').dataset.on=shows?1:'';
   if(free&&tip){
     const over=c.game_over(),bm=!over&&bv?.best&&new Chess(c.fen()).move(bv.best,{sloppy:true}),side=c.turn()===cur.side?'you':cur.opp;
     let t=over?'The game is over here.':bv?.err?bv.err:bm?`Best move for ${side}: ${bm.san}.`:'Checking...';
@@ -316,12 +354,12 @@ function draw(){
   for(const ch of c.fen().split(' ')[0]){const t=ch.toLowerCase();if(t in worth)left[ch===t?'b':'w'][t]++}
   const lg=live(),pts=k=>Object.entries(left[k]).reduce((a,[t,n])=>a+n*worth[t],0),bar=k=>{
     const v=k==='w'?'b':'w',up=pts(k)-pts(v),took=Object.entries({p:8,n:2,b:2,r:2,q:1}).map(([t,n],_,all)=>[t,Math.max(0,n-left[v][t]-(t==='p'?all.reduce((a,[q,m])=>a+(q==='p'?0:Math.max(0,left[v][q]-m)),0):0))]).filter(x=>x[1]);
-    return`<span class="n"><b>${!cur?(k==='w'?'White':'Black'):mode==='exp'?(k==='w'?'White':'Black')+(k===cur.side?' (you)':''):k===cur.side?'You':esc(cur.opp)}</b><span>${lg?esc(playing(lg,k)):''}</span></span><span class="c" role="img" aria-label="Captured: ${took.map(([t,n])=>n+' '+PN[t]+(n>1?'s':'')).join(', ')||'nothing'}">${took.map(([t,n])=>`<span>${`<i class="${v}">${GL[t]}\uFE0E</i>`.repeat(n)}</span>`).join('')}</span>${up>0?`<span class="u" aria-label="Ahead by ${up}">+${up}</span>`:''}`};
+    return`<span class="n"><b>${!cur?(k==='w'?'White':'Black'):mode==='exp'?(k==='w'?'White':'Black')+(k===cur.side?' (you)':''):k===cur.side?'You':esc(cur.opp)}</b><span>${lg?esc(playing(lg,k)):''}</span>${mode==='exp'?'':clockOf(cur,k,ply)}</span><span class="c" role="img" aria-label="Captured: ${took.map(([t,n])=>n+' '+PN[t]+(n>1?'s':'')).join(', ')||'nothing'}">${took.map(([t,n])=>`<span>${`<svg class="pc" viewBox="0 0 45 45"><use href="#pc-${v+t}"/></svg>`.repeat(n)}</span>`).join('')}</span>${up>0?`<span class="u" aria-label="Ahead by ${up}">+${up}</span>`:''}`};
   $('mTop').innerHTML=bar(f?'w':'b');$('mBot').innerHTML=bar(f?'b':'w');$('board').classList.toggle('play',!!cur&&!att?.wait);$('prev').disabled=!cur||(!ply&&!ex&&!att)||(mode==='exp'&&!ex?.mv.length);$('next').disabled=!cur||(ex?!ex.redo?.length:att?!att.reply:ply>=cur.mv.length);
   const nm=m?`${no(at0)} ${esc(m.san)}`:'',af=m?show(cur.ev[at0+1]):'';
-  $('cap').innerHTML=!cur?'':!m?(ply?'End of the game.':'Start of the game.'):hid?`<strong>${nm}</strong>. There's a better move here. Tap Previous move to find it.`:b?`<strong>${b.kind}: ${nm}</strong>${fw?' (red)':''}. Stockfish prefers <strong>${esc(b.best)}</strong>${fw?' (blue)':''}. Eval went from ${show(e)} to ${af}; plus is good for White.`:cur.bri.includes(at0)?`<strong>Brilliant: ${nm}</strong>. You gave up material and the position holds. Eval ${af}.`:`<strong>${rates(cur)[at0]}: ${nm}</strong>. Eval ${af}.`;
+  $('cap').innerHTML=!cur?'':!m?(ply?'End of the game.':'Start of the game.'):hid?`<strong>${nm}</strong>. There's a better move here. Tap Previous move to find it.`:b?`<strong>${b.kind}: ${nm}</strong>${fw?' (red)':''}${tip===false?'. There was a stronger move':`. Stockfish prefers <strong>${esc(b.best)}</strong>${fw?' (blue)':''}`}. Eval went from ${show(e)} to ${af}; plus is good for White.`:cur.bri.includes(at0)?`<strong>Brilliant: ${nm}</strong>. You gave up material and the position holds. Eval ${af}.`:`<strong>${rates(cur)[at0]}: ${nm}</strong>. Eval ${af}.`;
   if(cur&&m&&!hid&&cur.dev?.ply===at0)$('cap').innerHTML+=` ${cur.dev.mine?'You':'Your opponent'} left your ${esc(cur.dev.line)} line here. It has <strong>${esc(cur.dev.want.join(' or '))}</strong>.`;
-  const nt=hid||!m?'':
+  const nt=hid||!m||(b&&tip===false)?'':
     auto(cur,at0);$('note').hidden=!nt;$('note').textContent=nt||'';
   if(pz){$('cap').textContent='';$('note').hidden=true}
   const onPz=fw&&isPz(cur,ply),all=[...new Set(games.flatMap(g=>stops(g).map(x=>id(g,x.p))))];
@@ -331,27 +369,36 @@ function draw(){
     $('fb').textContent=pz?(att?att.say:`You're ${cur.side==='w'?'White':'Black'}. In the game you played ${m.san}. Tap a piece, then a square, to play something better.`):done[id(cur,ply)]==='ok'?(lastSay||'You found it.'):`The better move is ${b.best}.`;
     $('again').hidden=!pz||!att||att.wait;$('hint').hidden=$('reveal').hidden=!pz||!!att;
   }
-  $('tally').hidden=!cur||mode==='try';
+  $('tally').hidden=!cur||mode==='try';drawRecs();
   if(cur&&mode!=='try'){const R=rates(cur),n=(k,me)=>R.filter((x,i)=>x===k&&(cur.mv[i].color===cur.side)===me).length;$('tOpp').textContent=cur.opp;
-    $('tb').innerHTML=Object.keys(RT).map(k=>`<tr><td>${icon(k)}${k}</td><td>${n(k,true)}</td><td>${n(k,false)}</td></tr>`).join('')}
-  $('exb').hidden=!ex;$('vs').hidden=!cur||!!ex||(pz&&(!att||att.wait))||c.game_over();$('exBot').textContent=bot?'Stockfish is playing the other side':'Let Stockfish play the other side';$('exBot').setAttribute('aria-pressed',bot);$('tip').hidden=!cur||!!ex||(pz&&(!att||att.wait));
+    $('tb').innerHTML=Object.keys(RT).map(k=>`<tr><td>${icon(k)}${k}</td>${[true,false].map(me=>{const c=n(k,me);return`<td>${c?`<button data-k="${k}" data-me="${me?1:''}" aria-label="${k}, ${me?'yours':'theirs'}: ${c}. Go to the next one">${c}</button>`:0}</td>`}).join('')}</tr>`).join('')}
+  drawMoves()
+  $('exb').hidden=!ex;const noBot=!cur||(!ex&&((pz&&(!att||att.wait))||c.game_over()));$('exBot').hidden=noBot;$('key').hidden=!!ex||mode==='exp';$('exBot').setAttribute('aria-pressed',!!ex&&bot);$('tip').hidden=!cur||!!ex||(pz&&(!att||att.wait));
   if(ex){
     $('pz').hidden=$('cap').hidden=true;$('note').hidden=true;
     const n0=ply;$('exLine').textContent=!ex.mv.length?'Playing from here':ex.mv.map((x,i)=>((n0+i)%2===0||i===0?no(n0+i)+' ':'')+x.san).join(' ');
     const v=ex.ev[ex.fens.length-1],who=c.turn()===cur.side?'your':"your opponent's",bm=v?.best&&new Chess(c.fen()).move(v.best,{sloppy:true});
     $('exEv').textContent=c.in_checkmate()?(c.turn()===cur.side?'Checkmate. Stockfish or your opponent wins this one.':'Checkmate. You win!'):c.game_over()?'The game is a draw here.':ex.auto&&c.turn()!==cur.side?'Stockfish is thinking...':v?.err?v.err:v?`It's ${who} move. ${verdict(v)}`:`It's ${who} move. Checking...`;
-    $('exSf').disabled=!bm;
   }else $('cap').hidden=false;
   $('mTry').setAttribute('aria-pressed',mode==='try');$('mRev').setAttribute('aria-pressed',mode==='rev');$('mExp').setAttribute('aria-pressed',mode==='exp');
-  $('key').textContent=mode==='try'?'Next puzzle':'Next key moment';$('reset').hidden=mode!=='try'||!all.some(k=>done[k]);
-  const gl=shown(),gi=gl.indexOf(cur);$('gt').innerHTML=cur?`<strong>vs ${esc(cur.opp)}</strong><span>${gi+1} of ${gl.length}, ${({W:'won',L:'lost',D:'drew'})[cur.res]||'unfinished'} ${esc(cur.date)}</span>`:games.length?'<span>No games here yet.</span>':'';
-  $('fav').disabled=!cur||cur.demo;$('fav').setAttribute('aria-pressed',!!cur&&isFav(cur));$('fav').textContent=cur&&isFav(cur)?'★ Favorite':'☆ Add to favorites';
+  $('key').textContent=mode==='try'?'Next puzzle':'Next key';$('reset').hidden=mode!=='try'||!all.some(k=>done[k]);
+  const gl=shown(),gi=gl.indexOf(cur);$('gt').innerHTML=cur?`<strong>vs ${esc(cur.opp)}</strong><span>${result(cur)} ${day(cur.date)}, ${gi+1} of ${gl.length}</span>`:games.length?'<span>No games here yet.</span>':'';
+  $('fav').disabled=!cur||cur.demo;$('fav').setAttribute('aria-pressed',!!cur&&isFav(cur));$('fav').textContent=cur&&isFav(cur)?'★':'☆';
   $('oi').hidden=!cur;if(cur){const F=family(cur.name),me=cur.mineN,op=cur.oppN,mv=Math.ceil(cur.theory/2);
     $('oi').innerHTML=`<strong>${esc(cur.name)}</strong> <span class="mute">${esc(cur.code)}</span><br>`+(me?`You played: ${esc(me)}. `:'')+(op?`${esc(cur.opp)} played: ${esc(short(op,me&&family(me)===family(op)?family(me):''))}. `:'')+(cur.theory?`Known theory ran through move ${mv}.`:'')}
   $('pg').disabled=gi<1;$('ng').disabled=gi<0||gi>=gl.length-1;$('key').disabled=!nextKey();
   drawOpening();
   if(mode==='exp'&&ex)drawXp(c);
 }
+function jump(i){const g=cur;clear();if(g.bad.some(b=>b.ply===i)){ply=i;look=true}else{ply=i+1;look=false}render();if($('board').getBoundingClientRect().top<0)scrollTo(0,0)}
+$('tb').onclick=e=>{const b=e.target.closest('button');if(!b)return;const R=rates(cur),l=R.map((x,i)=>x===b.dataset.k&&(cur.mv[i].color===cur.side)===!!b.dataset.me?i:-1).filter(i=>i>=0),n=l.find(i=>i>ply-(look?0:1))??l[0];jump(n)};
+let mlFor=null;
+function drawMoves(){ // the whole game in one row: tap any move to go there
+  const on=mode==='rev'&&!!cur&&!ex&&cur.ev.length>cur.mv.length-1;$('ml').hidden=!on;if(!on)return;const R=rates(cur);
+  if(mlFor!==cur){mlFor=cur;$('ml').innerHTML=cur.mv.map((m,i)=>`${i%2?'':`<span>${i/2+1}.</span>`}<button data-i="${i}">${/Brilliant|Great|Inacc|Mistake|Miss|Blunder/.test(R[i])?icon(R[i]):''}${esc(m.san)}</button>`).join('');$('ml').scrollLeft=0}
+  const i=look&&ply<cur.mv.length&&cur.bad.some(b=>b.ply===ply)?ply:ply-1;for(const b of $('ml').querySelectorAll('[aria-current]'))b.removeAttribute('aria-current');
+  const b=$('ml').querySelector(`[data-i="${i}"]`);if(b){b.setAttribute('aria-current',true);$('ml').scrollLeft=b.offsetLeft-$('ml').clientWidth/2+b.offsetWidth/2}else $('ml').scrollLeft=0}
+$('ml').onclick=e=>{const b=e.target.closest('button');if(b)jump(+b.dataset.i)};
 let lastSay='';
 const inLib=f=>{const h=hash(key(f));return ecoPos.has(h)||ecoMid.has(h)};
 function live(){ // the opening at the position on the board, and the move that left the library, if any
@@ -375,6 +422,8 @@ function drawOpening(){
   const g=live();$('ob').hidden=!g;if(!g)return;const st=!g.mv.length;
   $('obn').textContent=st?'Starting position':brief1(g.name,30);$('obs').textContent=st?'':g.off<0?'In book':'Off book: '+offText(g);$('obs').className=g.off<0?'inb':'offb';
   if(mode!=='exp'||!ex)return;
+  const kept=focus.some(f=>f.n===g.name&&f.s===xp.side);$('xsave').disabled=st;$('xsave').setAttribute('aria-pressed',kept);$('xsave').textContent=kept?'★ Learning':'☆ Learn';
+  $('lstrip').innerHTML=(focus.length?'<span>Learning</span>':'')+focus.map((f,i)=>`<button data-i="${i}" aria-pressed="${f.s===xp.side&&!st&&under(g.name,f.n)}">${esc(brief1(f.n,26))}</button>`).join('')+`<button>${focus.length?'See all':'Pick openings to learn'}</button>`;
   $('xsum').innerHTML=`<b>${st?'Starting position':esc(brief1(g.name,36))}</b><span class="${st?'':g.off<0?'inb':'offb'}">${st?'Play a move, or tap to pick openings':g.off<0?'In book. Tap to pick a variation':`Off book: ${g.mv[g.off].color===xp.side?'you':g.mv[g.off].color==='w'?'White':'Black'} played ${esc(offText(g))}`}</span>`;
   variations();now.v=now.l='';if(vix.T.some(t=>under(g.name,t)&&g.name!==t)){now.v=topOf(g.name);if(g.name!==now.v)now.l=g.name}
   const all=varList(),subs=now.v?varList(now.v):[];
@@ -404,15 +453,13 @@ function exMove(m,re){
   att=null;sel=null;ex.auto=bot&&!re;if(re)ex.redo.pop();else ex.redo=[];ex.mv.push(x);ex.fens.push(c.fen());ex.ev.length=Math.min(ex.ev.length,ex.fens.length-1);draw();score();
 }
 const undo=()=>{sel=null;ex.auto=false;if(!ex.mv.length){if(mode!=='exp')clear(1);draw();return}(ex.redo??=[]).push(uciOf(ex.mv[ex.mv.length-1]));ex.mv.pop();ex.fens.pop();ex.ev.length=Math.min(ex.ev.length,ex.fens.length);if(!ex.mv.length&&!bot&&mode!=='exp')clear(1);draw();if(ex)score()};
-$('exUndo').onclick=()=>{undo();if(bot&&ex?.mv.length&&ex.fens[ex.fens.length-1].split(' ')[1]!==cur.side)undo()}; // against Stockfish, take back its reply too
+const back1=()=>{undo();if(bot&&ex?.mv.length&&ex.fens[ex.fens.length-1].split(' ')[1]!==cur.side)undo()}; // against Stockfish, step back past its reply too
 const reply=()=>{ex.auto=true;const v=ex.ev[ex.fens.length-1];if(v?.best&&ex.fens[ex.fens.length-1].split(' ')[1]!==cur.side)exMove(v.best);else{draw();score()}};
-$('vs').onclick=()=>{bot=true;ex=base();att=null;sel=null;reply()};
-$('exBot').onclick=()=>{bot=!bot;if(bot)reply();else{ex.auto=false;draw()}};
-$('best').onclick=()=>{tip=!tip;draw()};
+$('exBot').onclick=()=>{if(!ex){bot=true;ex=base();att=null;sel=null;return reply()}bot=!bot;if(bot)reply();else{ex.auto=false;draw()}};
+$('best').onclick=()=>{tip=!$('best').dataset.on;draw()};
 $('flip').onclick=()=>{
   if(mode==='exp'){$('xside').value=xp.side==='w'?'b':'w';$('xside').onchange();return} // here you are always at the bottom
   flip=!flip;$('flip').setAttribute('aria-pressed',flip);draw()};
-$('exSf').onclick=()=>{const v=ex.ev[ex.fens.length-1];if(v?.best)exMove(v.best)};
 $('exEnd').onclick=()=>{bot=false;if(mode==='exp')return loadLine();clear(1);draw()};
 async function tryMove(from,to){
   const g=cur,p=ply,c=new Chess(g.fens[p]),x=c.move({from,to,promotion:'q'});if(!x)return;sel=null;
@@ -441,13 +488,13 @@ $('again').onclick=()=>{clear(1);draw()};
 $('hint').onclick=()=>{hinted=true;draw();$('fb').textContent='Hint: move the piece in the orange square.'};
 $('reveal').onclick=()=>{mark('shown');clear();render()};
 $('reset').onclick=()=>{done={};savePrefs(true);ver++;cur=shown()[0];ply=stops(cur)[0]?.p??0;clear();render()};
-$('pick').onchange=$('ph').onchange=()=>{ver++;const l=shown();cur=l[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear();render()};
-const setMode=m=>{
+$('pick').onchange=$('ph').onchange=$('tf').onchange=()=>{ver++;const l=shown();cur=l[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear();render()};
+const setMode=m=>{setup(false);if(m!=='exp')xbox(false);
   if(m!=='exp'&&cur?.virtual){[cur,ply]=back;bot=false}
-  mode=m;ver++;clear();document.querySelector('.main').classList.toggle('exp',m==='exp');$('exEnd').textContent=m==='exp'?'Restart line':'Done';
+  mode=m;ver++;clear();document.querySelector('.main').classList.toggle('exp',m==='exp');$('exEnd').textContent=m==='exp'?'Restart':'Done';
   if(m==='exp')return enterXp();
   if(m==='try'&&cur&&!isPz(cur,ply)){const n=stops(cur)[0];if(n)ply=n.p}render()};
-$('mTry').onclick=()=>setMode('try');$('mRev').onclick=()=>setMode('rev');$('mExp').onclick=()=>{if(mode!=='exp')setMode('exp')};
+$('mTry').onclick=()=>setMode('try');$('mRev').onclick=()=>setMode('rev');$('mExp').onclick=()=>{if(mode!=='exp')setMode('exp');else{setup(false);xbox(false)}};
 const nextKey=()=>{if(!cur)return null;const k=stops(cur).find(x=>x.p>spot());if(k)return[cur,k.p];
   for(const g of games.slice(games.indexOf(cur)+1)){const f=stops(g)[0];if(f)return[g,f.p]}return null};
 const toGame=d=>{const l=shown(),g=l[l.indexOf(cur)+d];if(g){cur=g;ply=stops(g)[0]?.p??0;clear();render()}};
@@ -455,7 +502,7 @@ $('pg').onclick=()=>toGame(-1);$('ng').onclick=()=>toGame(1);
 $('key').onclick=()=>{const n=nextKey();if(n){[cur,ply]=n;clear();render()}};
 $('all').onclick=()=>{every=!every;ver++;$('all').setAttribute('aria-pressed',every);$('all').textContent=every?'Key ones only':'Show all';render()};
 const step=d=>{if(!cur)return;
-  if(ex){if(d<0)undo();else if(ex.redo?.length)exMove(ex.redo[ex.redo.length-1],true);return}
+  if(ex){if(d<0)back1();else if(ex.redo?.length)exMove(ex.redo[ex.redo.length-1],true);return}
   if(att){if(att.wait)return;if(d<0){clear(1);draw()}else if(att.reply)exMove(att.reply);return}
   ply=Math.max(0,Math.min(cur.mv.length,ply+d));clear();look=false;render()};
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
@@ -464,7 +511,7 @@ $('list').onclick=e=>{const b=e.target.closest('.m');if(!b)return;cur=games[b.da
 $('f').onsubmit=e=>{e.preventDefault();const u=$('user').value.trim();try{localStorage.chessUser=u}catch{}start(id=>pull(u,id))};
 $('paste').onclick=()=>{const u=$('user').value.trim();if(!u){say('Enter your username first, so I know which side is you.');$('user').focus();return}
   try{localStorage.chessUser=u}catch{}
-  const tc=(p=>{const m=p.match(/\[TimeControl "([^"]*)"/)?.[1]||'';if(m.includes('/'))return'daily';const[a,b]=m.split('+').map(Number);const t=a+40*(b||0);return t<180?'bullet':t<600?'blitz':'rapid'});
+  const tc=p=>speed(p.match(/\[TimeControl "([^"]*)"/)?.[1]);
   start(async()=>{const out=[];for(const p of $('pgn').value.split(/\n(?=\s*\[Event )/).map(p=>[(p.match(/\[UTCDate "([^"]*)/)?.[1]||'')+(p.match(/\[UTCTime "([^"]*)/)?.[1]||''),p]).sort((a,b)=>a[0]<b[0]?1:a[0]>b[0]?-1:0).map(x=>x[1])){if($('tc').value!=='all'&&tc(p)!==$('tc').value)continue;const g=parse(p,u);if(g&&want(g))out.push(g);if(out.length>=+$('n').value)break}return out})};
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();e.target.value='';
   if(t.trimStart().startsWith('{')){try{const d=JSON.parse(t);if(!d.schoolmate||!Array.isArray(d.games))throw 0;const user=String(d.user||'').toLowerCase();if(user!==owner||games.some(g=>g.demo)){games=[];cur=null}
@@ -473,10 +520,21 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=awai
   const u=$('user').value.trim();if(!u){say('Enter your username first, so I know which side is you.');return}
   try{localStorage.chessUser=u}catch{}
   const known=u.toLowerCase()===owner?games.filter(g=>!g.demo):[],all=t.split(/\n(?=\s*\[Event )/).map(p=>parse(p,u)).filter(Boolean).sort((a,b)=>a.t<b.t?1:-1),add=all.filter(g=>!known.some(x=>same(x,g))).slice(0,known.length?50:+$('n').value);
+  let ckd=0;for(const g of all){const k=known.find(x=>same(x,g));if(k&&!k.ck&&g.ck){k.ck=g.ck;k.tc=g.tc;ckd++}}if(ckd){keep();draw()}
   if(!all.length){say('No games by '+u+' in that file.');return}if(!add.length){setup(false);say("You're up to date. Every game in that file is already loaded.");return}
   start(async()=>add)};
 $('seeNew').onclick=()=>{const g=fresh.sort((a,b)=>a.t<b.t?1:-1)[0];$('seeNew').hidden=true;$('sw').classList.remove('on');setup(false);if(!g)return;
-  if(mode!=='rev')setMode('rev');$('pick').value='all';$('ph').value='';ver++;cur=g;ply=stops(g)[0]?.p??0;clear();render();scrollTo(0,0)};
+  if(mode!=='rev')setMode('rev');$('pick').value='all';$('ph').value='';$('tf').value='all';ver++;cur=g;ply=stops(g)[0]?.p??0;clear();render();scrollTo(0,0)};
+// games loaded before clocks were kept: fetch their months once and add the times
+const filled=new Set(),addClocks=(g,pgn,tc)=>{const ck=clocks(pgn);g.tc=tc||g.tc||'';if(ck.length!==g.mv.length||!g.tc||speed(g.tc)==='daily')return false;g.ck=ck;return true};
+async function fillClocks(user){
+  try{
+    const old=()=>games.filter(g=>!g.demo&&!g.ck&&g.link&&speed(g.tc)!=='daily');let n=0;
+    for(const m of[...new Set(old().map(g=>g.date.slice(0,7)))].slice(0,12)){if(filled.has(m)||!/^\d{4}-\d\d$/.test(m))continue;filled.add(m);
+      const by=new Map((await api(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/${m.replace('-','/')}`,true)).games.filter(x=>x.pgn).map(x=>[x.pgn.match(/\[Link "([^"]*)/)?.[1],x]));
+      for(const g of old()){const x=by.get(g.link);if(x&&addClocks(g,x.pgn,x.time_control))n++}}
+    if(n){keep();ver++;draw()}
+  }catch{}}
 // newest games: finds everything played since the last one loaded
 let checked=0;
 async function latest(auto){
@@ -491,8 +549,8 @@ async function latest(auto){
       for(const x of(await api(a,auto)).games.reverse()){if(x.rules!=='chess'||!x.pgn)continue;const g=parse(x.pgn,user);if(!g)continue;
         if(g.t.replace(/-/g,'.')<=last||mine.some(y=>same(y,g))){more=false;break}out.push(g);if(out.length>=(last?25:10))break}}
     running=false;
-    if(!out.length){if(!auto)say("You're up to date. No new games since your last one.");return}
-    await start(async()=>out,false,auto);
+    if(!out.length){fillClocks(user);if(!auto)say("You're up to date. No new games since your last one.");return}
+    await start(async()=>out,false,auto);fillClocks(user);
   }catch(e){running=false;if(!auto)say(e.message)}
 }
 for(const b of document.querySelectorAll('.latest'))b.onclick=()=>latest();
@@ -520,7 +578,8 @@ const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().r
 const LOOK=[...PICKS.values()].map(x=>({...x,k:plain(x.n)}));
 const moves=p=>p.map((m,i)=>(i%2?'':i/2+1+'. ')+m).join(' ');
 function drawFocus(){
-  $('chips').innerHTML=focus.map((f,i)=>`<button type="button" class="chip" data-i="${i}" aria-label="Remove ${esc(f.n)}">${esc(f.n)} <span>${f.s==='w'?'White':'Black'}</span> ✕</button>`).join('')||'<span>None picked yet. Search below, then choose the color you play it with.</span>';
+  $('learn').innerHTML=focus.map((f,i)=>{const a=games.filter(g=>!g.demo&&onFocus(g,f)),n=a.reduce((t,g)=>t+g.bad.length,0),p=(PICKS.get(f.n)||ECO.find(o=>o.n===f.n))?.p||[];
+    return`<div class="lr"><button class="lo" data-i="${i}"><strong>${esc(f.n)}</strong><span>As ${f.s==='w'?'White':'Black'}: ${esc(moves(p))}</span><span>${a.length?`<b class="nw">${wdl(a)}</b>, ${pct(a)} score`:'No games yet'}</span></button><div><button data-i="${i}" data-a="go">Explore</button><button data-i="${i}" data-a="pr"${n?'':' disabled'}>Train${n?` (${n})`:''}</button><button data-i="${i}" data-a="rm" aria-label="Remove ${esc(f.n)}">✕</button></div></div>`}).join('')||'<p class="mute">Nothing saved yet. Add an opening below, or tap ☆ Learn above the board while you explore.</p>';
   const q=plain($('find').value),n=new Map();for(const g of games)if(!g.demo){const k=family(g.name)+'|'+g.side;n.set(k,(n.get(k)||0)+1)}
   let list,head;
   if(q){const w=q.split(' ');list=LOOK.filter(x=>w.every(t=>x.k.includes(t))).sort((a,b)=>!a.k.startsWith(q)-!b.k.startsWith(q)||!a.own-!b.own||a.p.length-b.p.length||a.n.length-b.n.length).slice(0,30);head=list.length?'':'No opening by that name.'}
@@ -531,7 +590,7 @@ function drawFocus(){
 $('find').oninput=drawFocus;
 const setFocus=f=>{const had=focus.length;focus=f;savePrefs(true);refresh();if(f.length&&!had){$('pick').value='focus';$('pick').onchange()}};
 $('found').onclick=e=>{const b=e.target.closest('button');if(!b)return;const{n,s}=b.dataset,on=focus.some(f=>f.n===n&&f.s===s);setFocus(on?focus.filter(f=>!(f.n===n&&f.s===s)):[...focus,{n,s}])};
-$('chips').onclick=e=>{const b=e.target.closest('.chip');if(b)setFocus(focus.filter((_,i)=>i!==+b.dataset.i))};
+$('learn').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f=focus[b.dataset.i],a=b.dataset.a;if(a==='rm')setFocus(focus.filter(x=>x!==f));else if(a==='pr')practice(`f:${f.n}|${f.s}`);else openFocus(f)};
 // explorer: one opening for each side, played against each other
 let xp={w:'',b:'',side:'w'},back=[null,0],xopen='',xix=null;
 function meet(w,b){ // White's moves from one opening and Black's from the other, for as long as they fit together
@@ -577,22 +636,26 @@ function loadLine(){bot=false;sel=att=null;checking++;const pickd=varRows();ex=p
 function enterXp(){flip=false;$('flip').setAttribute('aria-pressed',false);back=[cur,ply];ply=0;const st=new Chess().fen();
   cur={virtual:true,mv:[],fens:[st],ev:[{cp:40,mate:null,best:'e2e4',pv:''}],bad:[],bri:[],path:[],side:xp.side,opp:xp.side==='w'?'Black':'White',name:'',code:'',date:'',res:'?',theory:0,dev:null};
   $('xside').value=xp.side;placeXp();$('xw').textContent=xp.w||'Anything';$('xb').textContent=xp.b||'Anything';openX('');loadLine()}
-const placeXp=()=>{const s=$('xpside'),g=$('xg');if(innerWidth<=800){$('next').parentNode.after(s);$('exb').after(g)}else{$('right').prepend(s);s.append(g)}};
+const placeXp=()=>{const s=$('xpside'),g=$('xg');if(innerWidth<=800){$('lstrip').after(s);$('exb').after(g)}else{$('right').prepend(s);s.append(g)}};
 addEventListener('resize',()=>{if(mode==='exp')placeXp()});
 function been(){ // every position from your games, up to move 20
   if(xix?.n===games.length)return xix.m;const m=new Map();
   for(const g of games)if(!g.demo)for(let i=0;i<g.mv.length&&i<40;i++){const h=hash(key(g.fens[i]));m.has(h)?m.get(h).push([g,i]):m.set(h,[[g,i]])}
   xix={n:games.length,m};return m}
-const tallyOf=a=>['W','D','L'].map(r=>a.filter(([g])=>g.res===r).length).join('-');
+const tallyOf=a=>wdl(a.map(x=>x[0]));
 function options(c){
   const here=(been().get(hash(key(c.fen())))||[]).filter(([g])=>g.side===xp.side),by=new Map();for(const x of here){const k=x[0].mv[x[1]].san;by.has(k)?by.get(k).push(x):by.set(k,[x])}
-  const R=rated.get(c.fen())||{},sg=c.turn()==='w'?1:-1,peak=Math.max(...Object.values(R).map(v=>v*sg)),best=ex.ev[ex.fens.length-1]?.best,out=[],so=ex.mv.map(m=>m.san),depth=new Map(); // depth: how many library lines continue with each move
+  const R=rated.get(c.fen())||{},sg=c.turn()==='w'?1:-1,best=ex.ev[ex.fens.length-1]?.best,out=[],so=ex.mv.map(m=>m.san),depth=new Map(); // depth: how many library lines continue with each move
   for(const o of ECO)if(o.p.length>so.length&&so.every((x,i)=>x===o.p[i]))depth.set(o.p[so.length],(depth.get(o.p[so.length])||0)+1);
-  for(const m of c.moves({verbose:true})){c.move(m);const h=hash(key(c.fen()));c.undo();const n=ecoPos.get(h),g=by.get(m.san)||[],top=uciOf(m)===best;
-    const v=R[uciOf(m)],k=top?'Best':v===undefined?'':grade(win(peak)-win(v*sg));if(n!==undefined||ecoMid.has(h)||g.length||top||v!==undefined)out.push({m,bk:n!==undefined||ecoMid.has(h),n:n===undefined?'':ECO[n].n,g,top,k,v:v===undefined?-1e9:v*sg})}
+  for(const m of c.moves({verbose:true})){c.move(m);const nx=c.fen(),h=hash(key(nx));c.undo();const n=ecoPos.get(h),g=by.get(m.san)||[],top=uciOf(m)===best;
+    const v=R[uciOf(m)],k=kind(c.fen(),m,nx,ex.ev[ex.fens.length-1]);if(n!==undefined||ecoMid.has(h)||g.length||top||v!==undefined)out.push({m,bk:n!==undefined||ecoMid.has(h),n:n===undefined?'':ECO[n].n,g,top,k,v:v===undefined?-1e9:v*sg})}
   return{here,out:out.sort((a,b)=>b.g.length-a.g.length||b.top-a.top||(depth.get(b.m.san)||0)-(depth.get(a.m.san)||0)||b.v-a.v)};
 }
 const rated=new Map(); // position -> {move: score from White's side}
+function kind(f,m,next,A){ // rating for a move in Explore; '' until it has been checked
+  const u=uciOf(m);if(A?.best===u||/#/.test(m.san))return'Best';if(book[xp.side][key(f)]?.[m.san])return'Book';
+  const R=rated.get(f);if(!R||!(u in R))return'';const s=f.split(' ')[1]==='w'?1:-1,d=win(Math.max(...Object.values(R).map(v=>v*s)))-win(R[u]*s);
+  return d<10&&inLib(next)?'Book':grade(d)}
 async function weigh(f){
   const still=()=>mode==='exp'&&ex&&ex.fens[ex.fens.length-1]===f;
   try{
@@ -607,16 +670,26 @@ function drawXp(c){
   const g=nameOf(ex),{here,out}=options(c),mine=c.turn()===xp.side,who=c.turn()==='w'?'White':'Black';
   $('oi').hidden=true;
   $('xh').textContent=c.game_over()?'The game is over here':mine?`Your options as ${who}`:`What ${who} can play next`;
-  $('xrec').textContent=here.length?`You've been here ${here.length} time${here.length>1?'s':''} as ${xp.side==='w'?'White':'Black'}: ${tallyOf(here)} (win-draw-loss).`:`You haven't been here as ${xp.side==='w'?'White':'Black'} yet.`;
+  $('xrec').textContent=here.length?`You've been here ${here.length} time${here.length>1?'s':''} as ${xp.side==='w'?'White':'Black'}: ${tallyOf(here)}.`:`You haven't been here as ${xp.side==='w'?'White':'Black'} yet.`;
   const lv=live();$('xoff').hidden=lv.off<0;if(lv.off>=0){const d=new Chess(lv.fens[lv.off]),bk=d.moves().filter(m=>{d.move(m);const y=inLib(d.fen());d.undo();return y});
     $('xoff').textContent=`Off book since ${offText(lv)}. `+(bk.length?`Book moves there: ${bk.slice(0,6).join(', ')}.`:'The named lines end there, so Stockfish takes over.')}
-  $('xm').innerHTML=out.slice(0,10).map(x=>`<tr><td><button data-u="${uciOf(x.m)}">${esc(x.m.san)}</button></td><td>${esc(words(x.m))}${x.n&&x.n!==g.name?`<br><span class="mute">${esc(short(x.n,family(g.name)))}</span>`:x.bk?'<br><span class="inb">In book</span>':''}</td><td class="nw">${x.k?icon(x.k)+' '+x.k:'<span class="mute">...</span>'}</td><td class="nw">${x.g.length?tallyOf(x.g):''}</td></tr>`).join('')||'<tr><td colspan="4" class="mute">Tap the board to try any move.</td></tr>';
-  $('xg').innerHTML=here.length&&ex.mv.length?'<h2>Your games from here</h2>'+here.slice(0,8).map(([q,i])=>`<button data-g="${games.indexOf(q)}" data-p="${i}">${isFav(q)?'★ ':''}<strong>${esc(q.opp)}</strong>, ${({W:'won',L:'lost',D:'drew'})[q.res]||''} ${esc(q.date)}. ${esc(no(i)+' '+q.mv[i].san)}</button>`).join(''):'';
+  const bm=out.find(x=>x.top);$('xbest').hidden=!bm;if(bm){$('xbest').dataset.u=uciOf(bm.m);$('xbest').innerHTML=`${icon('Best')} Play the best move, ${esc(bm.m.san)}`}
+  $('xm').innerHTML=out.slice(0,10).map(x=>`<button data-u="${uciOf(x.m)}"><strong>${esc(x.m.san)}</strong><span class="w1">${esc(words(x.m))}${x.n&&x.n!==g.name?`<span>${esc(short(x.n,family(g.name)))}</span>`:x.bk?'<span class="inb">In book</span>':''}</span><span class="r1"><span>${x.k?icon(x.k)+' '+x.k:'Checking...'}</span>${x.g.length?`<span class="nw">${tallyOf(x.g)}</span>`:''}</span></button>`).join('')||'<p class="mute">Tap the board to try any move.</p>';
+  $('xg').innerHTML=here.length&&ex.mv.length?'<h2>Your games from here</h2>'+here.slice(0,8).map(([q,i])=>`<button data-g="${games.indexOf(q)}" data-p="${i}">${isFav(q)?'★ ':''}<strong>${esc(q.opp)}</strong> ${result(q)} ${day(q.date)}. ${esc(no(i)+' '+q.mv[i].san)}</button>`).join(''):'';
 }
-$('xm').onclick=e=>{const b=e.target.closest('button');if(b)exMove(b.dataset.u)};
-$('xg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const g=games[b.dataset.g],p=+b.dataset.p;setMode('rev');$('pick').value='all';$('ph').value='';ver++;cur=g;ply=p;clear();look=false;render();document.querySelector('.tabs').scrollIntoView({block:'start'})};
-const xbox=on=>{$('xpick').hidden=!on;$('xsum').setAttribute('aria-expanded',on)};
-$('xsum').onclick=()=>xbox($('xpick').hidden);
+$('xm').onclick=$('xbest').onclick=e=>{const b=e.target.closest('button');if(b)exMove(b.dataset.u)};
+$('xg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const g=games[b.dataset.g],p=+b.dataset.p;setMode('rev');$('pick').value='all';$('ph').value='';$('tf').value='all';ver++;cur=g;ply=p;clear();look=false;render();document.querySelector('.tabs').scrollIntoView({block:'start'})};
+const xbox=(on,tab)=>{$('xpick').hidden=!on;document.querySelector('.main').classList.toggle('pick',!!on);$('xsum').setAttribute('aria-expanded',!!on);if(!on)return;
+  const L=tab==='learn';$('pLearn').hidden=!L;$('pMatch').hidden=L;$('tLearn').setAttribute('aria-pressed',L);$('tMatch').setAttribute('aria-pressed',!L);if(L)drawFocus();scrollTo(0,0)};
+$('xsum').onclick=()=>xbox($('xpick').hidden,'match');$('xdone').onclick=()=>xbox(false);$('tLearn').onclick=()=>xbox(true,'learn');$('tMatch').onclick=()=>xbox(true,'match');
+$('toLearn').onclick=()=>{setup(false);if(mode!=='exp')setMode('exp');xbox(true,'learn')};
+$('lstrip').onclick=e=>{const b=e.target.closest('button');if(!b)return;b.dataset.i?openFocus(focus[b.dataset.i]):xbox(true,'learn')};
+$('xsave').onclick=()=>{const g=live(),n=g?.mv.length&&g.name;if(!n)return;const on=focus.some(f=>f.n===n&&f.s===xp.side);setFocus(on?focus.filter(f=>!(f.n===n&&f.s===xp.side)):[...focus,{n,s:xp.side}])};
+function openFocus(f){ // put a saved opening on the board, from the side you play it
+  const b=PICKS.has(f.n)?f.n:PICKS.has(f.n.split(',')[0])?f.n.split(',')[0]:family(f.n),c=/Defen[sc]e/.test(b)||(PICKS.get(b)?.p.length||0)%2===0?'b':'w';
+  xp={w:'',b:'',v:'',l:'',side:f.s};if(PICKS.has(b))xp[c]=b;
+  if(f.n!==b){variations();const t=topOf(f.n);if(t!==b)xp.v=t;if(f.n!==t)xp.l=f.n}
+  cur.side=xp.side;cur.opp=xp.side==='w'?'Black':'White';$('xside').value=xp.side;$('xw').textContent=xp.w||'Anything';$('xb').textContent=xp.b||'Anything';openX('');xbox(false);savePrefs(true);loadLine();scrollTo(0,0)}
 function openX(w){xopen=w;for(const k of 'wbvl')$('x'+k).setAttribute('aria-expanded',w===k);$('xsearch').hidden=!w;if(!w)return;$('xq').value='';$('xlab').textContent=w==='v'?'Pick a variation':w==='l'?`Pick a line in the ${vName(now.v)}`:`Pick ${w==='w'?"White's":"Black's"} opening`;$('xq').placeholder=w==='v'||w==='l'?'Search by name':'Try Caro-Kann, Najdorf or London';findX()}
 function findX(){
   const q=plain($('xq').value),c=xopen;let l;
@@ -631,7 +704,7 @@ function findX(){
   $('xres').innerHTML='<button type="button" data-n="">Anything</button>'+okd.map(row).join('')+(no2.length?`<p class="xgh">These can't meet the ${esc(oth)}</p>`+no2.map(row).join(''):'')+(q&&!l.length?'<p>No opening by that name.</p>':'');
 }
 $('xw').onclick=()=>openX(xopen==='w'?'':'w');$('xb').onclick=()=>openX(xopen==='b'?'':'b');$('xv').onclick=()=>openX(xopen==='v'?'':'v');$('xl').onclick=()=>openX(xopen==='l'?'':'l');$('xq').oninput=findX;
-$('xres').onclick=e=>{const b=e.target.closest('button');if(!b)return;xp[xopen]=b.dataset.n;if(xopen==='v')xp.l='';if(xopen==='l')xp.v=now.v;if(xopen==='w'||xopen==='b'){xp.v=xp.l='';$('x'+xopen).textContent=b.dataset.n||'Anything'}if(/[vl]/.test(xopen))xbox(false);openX('');savePrefs(true);loadLine()};
+$('xres').onclick=e=>{const b=e.target.closest('button');if(!b)return;xp[xopen]=b.dataset.n;if(xopen==='v')xp.l='';if(xopen==='l')xp.v=now.v;if(xopen==='w'||xopen==='b'){xp.v=xp.l='';$('x'+xopen).textContent=b.dataset.n||'Anything'}if(/[vl]/.test(xopen)||(xp.w&&xp.b))xbox(false);openX('');savePrefs(true);loadLine()};
 $('xside').onchange=()=>{xp.side=$('xside').value;cur.side=xp.side;cur.opp=xp.side==='w'?'Black':'White';savePrefs(true);bot=false;draw()};
 // exact lines
 function saveLines(){const{n,bad}=loadBook();refresh();if(bad.length){$('lineMsg').textContent='Not saved. Check line '+bad.join(', ')+'.';return}savePrefs(true);$('lineMsg').textContent=n?n+' line'+(n>1?'s':'')+' saved.':'No lines set.'}

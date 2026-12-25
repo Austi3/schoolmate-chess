@@ -17,7 +17,9 @@ Load the openings you're learning and your chess.com games. Stockfish finds your
 - **Lets you review any game** with move icons, an evaluation bar, captured pieces and the best move. You can play out moves for both sides.
 - **Plays Stockfish from any position,** through to the end of the game.
 - **Covers the whole game.** Filter mistakes by the first 12 moves, middlegame or endgame.
-- **Has an opening explorer.** Pick an opening for White and one for Black, choose a named variation, play them against each other, and see the next moves with your own record on each.
+- **Recommends what to practice:** your weakest opening, pieces you left to be taken, and checkmates you missed.
+- **Has an opening explorer.** Save the openings you're learning and jump back to them in a tap. Pick an opening for White and one for Black, choose a named variation, play them against each other, and see the next moves with your own record on each.
+- **Shows both clocks** as you review, with the time each move cost or gained.
 - **Names the opening live** as you move pieces, and shows the move that went off book.
 - **Keeps your favorite games** a tap away.
 - **Dark by default,** with a light option in settings.
@@ -77,6 +79,7 @@ Moves in your saved lines are never marked as mistakes, so a wrong line won't be
 
 - [stockfish.js 10.0.2](https://github.com/niklasf/stockfish.js) by Niklas Fiekas, built from [Stockfish](https://github.com/official-stockfish/Stockfish). GPL v3.
 - [Lichess chess-openings](https://github.com/lichess-org/chess-openings) for opening names. CC0.
+- Chess pieces by Colin M.L. Burnett, from [chessground](https://github.com/lichess-org/chessground). GPL v3.
 - [chess.js 0.10.3](https://github.com/jhlywa/chess.js) by Jeff Hlywa. BSD 2-Clause.
 
 This project is licensed under the GPL v3. See `LICENSE`.
