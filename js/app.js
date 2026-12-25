@@ -385,7 +385,7 @@ function draw(){
   }else $('cap').hidden=false;
   $('mTry').setAttribute('aria-pressed',mode==='try');$('mRev').setAttribute('aria-pressed',mode==='rev');$('mExp').setAttribute('aria-pressed',mode==='exp');
   $('key').textContent=mode==='try'?'Next puzzle':'Next key';$('reset').hidden=mode!=='try'||!all.some(k=>done[k]);
-  const gl=shown(),gi=gl.indexOf(cur);$('gt').innerHTML=cur?`<strong>vs ${esc(cur.opp)}</strong><span>${result(cur)} ${day(cur.date)}, ${gi+1} of ${gl.length}</span>`:games.length?'<span>No games here yet.</span>':'';
+  const gl=shown(),gi=gl.indexOf(cur);$('gt').innerHTML=cur?`<strong>vs ${esc(cur.opp)}</strong><span>${result(cur)} ${day(cur.date)}, ${gi+1}/${gl.length}</span>`:games.length?'<span>No games here yet.</span>':'';
   $('fav').disabled=!cur||cur.demo;$('fav').setAttribute('aria-pressed',!!cur&&isFav(cur));$('fav').textContent=cur&&isFav(cur)?'★':'☆';
   $('oi').hidden=!cur;if(cur){const F=family(cur.name),me=cur.mineN,op=cur.oppN,mv=Math.ceil(cur.theory/2);
     $('oi').innerHTML=`<strong>${esc(cur.name)}</strong> <span class="mute">${esc(cur.code)}</span><br>`+(me?`You played: ${esc(me)}. `:'')+(op?`${esc(cur.opp)} played: ${esc(short(op,me&&family(me)===family(op)?family(me):''))}. `:'')+(cur.theory?`Known theory ran through move ${mv}.`:'')}
@@ -663,9 +663,9 @@ const hlRow=(x,saved)=>`<div class="hr"><button data-id="${esc(x.id)}">${x.k?ico
 const brilliants=()=>games.filter(g=>!g.demo).flatMap(g=>g.bri.map(i=>({id:id(g,i),g:gid(g),p:i,k:'Brilliant',n:`Brilliant: ${no(i)} ${g.mv[i].san}`,o:g.opp,day:g.date}))).filter(x=>!moms.some(m=>m.id===x.id));
 function drawMoment(pz){
   const x=pz||(mode==='shr'&&!cur?.found)?null:momentNow(),on=!!x&&moms.some(m=>m.id===x.id);
-  $('moRow').hidden=!cur||cur.demo||pz||mode==='shr';$('moSave').disabled=$('moShare').disabled=!x;$('moSave').setAttribute('aria-pressed',on);$('moSave').textContent=on?'★ Saved':'Save moment';if(!x)$('moBox').hidden=true;
+  $('moRow').hidden=!cur||cur.demo||pz||mode==='shr';$('moSave').disabled=$('moShare').disabled=!x;$('moSave').setAttribute('aria-pressed',on);$('moSave').textContent=on?'★ Saved':'☆ Save';if(!x)$('moBox').hidden=true;
   $('moShare').setAttribute('aria-expanded',!$('moBox').hidden);
-  $('hl').hidden=mode!=='rev';if(mode==='rev'){const B=brilliants(),h='<h2>My highlights</h2>'+(moms.map(m=>hlRow(m,true)).join('')||'<p class="mute">Nothing saved yet. Tap Save moment under the board when you see one you like.</p>')+(B.length?'<h3>Brilliant moves in your games</h3>'+B.slice(0,allBri?200:5).map(b=>hlRow(b)).join('')+(B.length>5&&!allBri?`<button data-all="1">Show all ${B.length}</button>`:''):'');
+  $('hl').hidden=mode!=='rev';if(mode==='rev'){const B=brilliants(),h='<h2>My highlights</h2>'+(moms.map(m=>hlRow(m,true)).join('')||'<p class="mute">Nothing saved yet. Tap ☆ Save under the board when you see one you like.</p>')+(B.length?'<h3>Brilliant moves in your games</h3>'+B.slice(0,allBri?200:5).map(b=>hlRow(b)).join('')+(B.length>5&&!allBri?`<button data-all="1">Show all ${B.length}</button>`:''):'');
     if($('hl').dataset.h!==h){$('hl').dataset.h=h;$('hl').innerHTML=h}}
   $('shp').hidden=$('shHome').hidden=mode!=='shr';if(mode==='shr'&&cur?.sh)drawShared()}
 $('moSave').onclick=()=>{const x=momentNow();if(!x)return;moms=moms.some(m=>m.id===x.id)?moms.filter(m=>m.id!==x.id):[x,...moms].slice(0,200);savePrefs(true);draw()};
