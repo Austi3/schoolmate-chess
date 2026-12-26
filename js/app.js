@@ -96,7 +96,6 @@ let hush=0;
 const say=(t,quiet)=>{$('status').textContent=t;clearTimeout(hush);$('sw').classList.toggle('on',!quiet);if(!quiet)hush=setTimeout(()=>{if($('bar').hidden&&$('stop').hidden)$('sw').classList.remove('on')},9000)};
 const setup=on=>{$('setup').hidden=!on;document.body.classList.toggle('set',on);if(on)scrollTo(0,0);$('menu').setAttribute('aria-expanded',on)};
 $('menu').onclick=()=>setup($('setup').hidden);$('closeSetup').onclick=()=>{setup(false);scrollTo(0,0)};
-$('flt').onclick=()=>{const on=$('filters').hidden;$('filters').hidden=!on;$('flt').setAttribute('aria-expanded',on)};
 const VAL={p:1,n:3,b:3,r:5,q:9,k:99};
 function sacrifice(fen,m){ // can the opponent win real material right after this move?
   const c=new Chess(fen);c.move(m);const got=m.captured?VAL[m.captured]:0;let top=0;
@@ -117,11 +116,11 @@ function loadBook(){
   book=nb;return{n,bad};
 }
 function fillPickers(){
-  const by=new Map();for(const g of games){const k=g.opening+'|'+g.side;by.set(k,(by.get(k)||0)+1)}
-  const v=$('pick').value,favN=games.filter(isFav).length;
-  $('pick').innerHTML=(focus.length?`<option value="focus">My openings (${games.filter(g=>focus.some(f=>onFocus(g,f))).length})</option>`:'')+`<option value="all">All games (${games.length})</option><option value="fav">Favorites (${favN})</option>`+
+  const by=new Map(),all=vg();for(const g of all){const k=g.opening+'|'+g.side;by.set(k,(by.get(k)||0)+1)}
+  const v=$('pick').value,favN=all.filter(isFav).length;
+  $('pick').innerHTML=(focus.length?`<option value="focus">My openings (${all.filter(g=>focus.some(f=>onFocus(g,f))).length})</option>`:'')+`<option value="all">All games (${all.length})</option><option value="fav">Favorites (${favN})</option>`+
     (r=>r.length?'<optgroup label="Work on">'+r.map(x=>`<option value="${x.v}">${x.t} (${x.n})</option>`).join('')+'</optgroup>':'')(recommend().filter(x=>REC[x.v]))+
-    (focus.length?'<optgroup label="Openings I\'m learning">'+focus.map(f=>`<option value="f:${esc(f.n)}|${f.s}">${esc(f.n)} as ${f.s==='w'?'White':'Black'} (${games.filter(g=>onFocus(g,f)).length})</option>`).join('')+'</optgroup>':'')+
+    (focus.length?'<optgroup label="Openings I\'m learning">'+focus.map(f=>`<option value="f:${esc(f.n)}|${f.s}">${esc(f.n)} as ${f.s==='w'?'White':'Black'} (${all.filter(g=>onFocus(g,f)).length})</option>`).join('')+'</optgroup>':'')+
     '<optgroup label="By opening">'+[...by].sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<option value="${esc(k)}">${esc(k.slice(0,-2))} as ${k.endsWith('w')?'White':'Black'} (${n})</option>`).join('')+'</optgroup>';
   $('pick').value=v;if($('pick').selectedIndex<0)$('pick').selectedIndex=0;
 }
@@ -259,6 +258,8 @@ const result=g=>`<b class="res ${g.res==='W'?'won':g.res==='L'?'lost':''}">${({W
 const phase=(g,p)=>p<24?'early':(g.fens[p].split(' ')[0].match(/[qrbn]/gi)||[]).length<=6?'end':'mid', PH=['early','mid','end'];
 let flip=false,bot=false,look=true,tip=null,every=false,mode='try',ver=0,sel=null,att=null,ex=null,hinted=false,done={},checking=0;
 const gid=g=>g.link||g.opp+g.date+g.mv.length,id=(g,p)=>gid(g)+'#'+p;
+// hidden games leave every list, count and recommendation, but stay saved so they aren't downloaded again
+let hid=new Set(),hver=0;const isHid=g=>hid.has(gid(g)),vg=()=>hid.size?games.filter(g=>!isHid(g)):games;
 let favs=new Set();const isFav=g=>favs.has(gid(g));
 const isPz=(g,p)=>mode==='try'&&!!g&&g.bad.some(b=>b.ply===p);
 const open=(g,p)=>isPz(g,p)&&!done[id(g,p)];
@@ -270,7 +271,7 @@ const REC={'r:mate':(g,b)=>{const e=g.ev[b.ply];return e.mate!==null&&e.mate*(g.
   'r:hang':(g,b)=>{const r=g.ev[b.ply+1]?.best;return!!r&&!g.mv[b.ply].captured&&!REC['r:mate'](g,b)&&/[nbrq]/.test(at(g.fens[b.ply+1],r.slice(2,4)))}};
 let recMemo={};
 function recommend(){
-  const real=games.filter(g=>!g.demo),k=real.length+'|'+focus.map(f=>f.n+f.s).join();if(recMemo.k===k)return recMemo.v;const v=[];
+  const real=vg().filter(g=>!g.demo),k=hver+'|'+real.length+'|'+focus.map(f=>f.n+f.s).join();if(recMemo.k===k)return recMemo.v;const v=[];
   const by=new Map();for(const g of real){const o=g.opening+'|'+g.side;by.has(o)?by.get(o).push(g):by.set(o,[g])}
   const worst=[...by].filter(([,a])=>a.length>=4).map(([o,a])=>({o,a,s:parseInt(pct(a)),n:a.reduce((t,g)=>t+g.bad.length,0)})).filter(x=>x.s<50&&x.n).sort((x,y)=>(50-y.s)*y.a.length-(50-x.s)*x.a.length)[0];
   if(worst)v.push({v:worst.o,t:brief1(worst.o.slice(0,-2),24),as:worst.o.endsWith('w')?'as White, ':'as Black, ',d:`${worst.o.slice(0,-2)} is where you lose the most points: ${wdl(worst.a)}.`,n:worst.n});
@@ -282,20 +283,28 @@ function drawRecs(){
   const act=v.find(x=>x.v===on),h='<span>Work on</span>'+v.map(x=>`<button data-v="${esc(x.v)}" aria-pressed="${x===act}"><strong>${esc(x.t)}</strong><span>${x.as||''}${x.n} puzzle${x.n>1?'s':''}</span></button>`).join('')+(act?'<button data-v="all"><strong>Everything</strong><span>All puzzles</span></button>':'');
   if($('recs').dataset.h!==h){$('recs').dataset.h=h;$('recs').innerHTML=h} // unchanged: keep the row's scroll position
   if(act)$('prog').textContent=act.d+' '+$('prog').textContent}
-function practice(v){if(mode!=='try')setMode('try');$('ph').value='';$('tf').value='all';if(![...$('pick').options].some(o=>o.value===v))return;$('pick').value=v;$('pick').onchange();scrollTo(0,0)}
+function practice(v){if(mode!=='try')setMode('try');$('ph').value='';noF();if(![...$('pick').options].some(o=>o.value===v))return;$('pick').value=v;$('pick').onchange();scrollTo(0,0)}
 $('recs').onclick=e=>{const b=e.target.closest('button');if(b)practice(b.dataset.v)};
-const fits=g=>{const v=pk(),s=$('tf').value;return(s==='all'||speed(g.tc)===s)&&(v==='all'||(REC[v]?g.bad.some(b=>REC[v](g,b)):v.startsWith('f:')?onFocus(g,{n:v.slice(2,-2),s:v.slice(-1)}):(v==='focus'?focus.some(f=>onFocus(g,f)):v==='fav'?isFav(g):
+// finding games: words typed in the box plus the filter chips
+let F={q:'',r:[],s:[],c:[],x:[]},gMax=40,seeHid=false;
+const noF=()=>{F={q:'',r:[],s:[],c:[],x:[]};$('gq').value=''},anyF=()=>!!(F.q.trim()||F.r.length||F.s.length||F.c.length||F.x.length);
+const hay=g=>g.hay??=' '+plain(`${g.opp} ${g.name} ${g.code} ${({W:'won',L:'lost',D:'draw'})[g.res]||''} ${speed(g.tc)} ${g.side==='w'?'white':'black'} ${/^\d{4}-\d\d-\d\d/.test(g.date)?new Date(g.date+'T12:00').toLocaleString('en',{month:'long',year:'numeric'}):''}`)+' ';
+const wordsIn=g=>F.q.toLowerCase().split(/\s+/).filter(Boolean).every(t=>{
+  if(/^\d{1,2}\/[\d/]*$/.test(t)){const[a,b,c]=t.split('/'),[m,d,y]=day(g.date).split('/');return a===m&&(!b||(c===undefined?!!d?.startsWith(b):b===d))&&(!c||y===c.slice(-2))}
+  return plain(t).split(' ').filter(Boolean).every(w=>hay(g).includes(w.length<3?' '+w:w))});
+const found1=g=>(!F.r.length||F.r.includes(g.res))&&(!F.s.length||F.s.includes(speed(g.tc)))&&(!F.c.length||F.c.includes(g.side))&&(!F.x.includes('fav')||isFav(g))&&(!F.x.includes('bri')||g.bri.length>0)&&(!F.q.trim()||wordsIn(g));
+const fits=g=>{const v=pk();return!isHid(g)&&found1(g)&&(v==='all'||(REC[v]?g.bad.some(b=>REC[v](g,b)):v.startsWith('f:')?onFocus(g,{n:v.slice(2,-2),s:v.slice(-1)}):(v==='focus'?focus.some(f=>onFocus(g,f)):v==='fav'?isFav(g):
   g.opening+'|'+g.side===v)))};
 const stops=g=>{if(g.sv===ver)return g.sl;g.sv=ver;const R=REC[pk()];
   return g.sl=!fits(g)?[]:(R?moments(g).filter(x=>g.bad.some(b=>b.ply===x.p&&R(g,b))):ph()?moments(g).filter(x=>phase(g,x.p)===ph()):mode==='try'&&pk().includes('|')?moments(g):keys(g)).filter(x=>mode!=='try'||isPz(g,x.p))};
-const shown=()=>{const l=games.filter(g=>stops(g).length||(g===cur&&mode==='rev'&&fits(g)));return l.length?l:games.filter(fits)};
+const shown=()=>{const v=vg(),l=v.filter(g=>stops(g).length||(g===cur&&mode==='rev'&&fits(g)));return l.length?l:v.filter(fits)};
 const spot=()=>look||!ply||open(cur,ply)?ply:ply-1;
 const clear=keep=>{if(!keep)look=true;sel=att=ex=null;lastSay='';hinted=false;checking++};
 const keys=g=>{const m=moments(g);
   const top=new Set([...g.bad].sort((a,b)=>b.drop-a.drop).slice(0,3).map(b=>b.ply));return m.filter(x=>top.has(x.p)||x.c==='gd'||(x.c==='dv'&&g.dev.mine))};
 const seen=g=>every?moments(g):stops(g);
 function render(){
-  const inn=games.filter(fits),rec=(list,k)=>{const by=new Map();for(const g of list){const n=k(g);if(n)by.has(n)?by.get(n).push(g):by.set(n,[g])}return[...by].sort((a,b)=>b[1].length-a[1].length)};
+  const inn=vg().filter(fits),rec=(list,k)=>{const by=new Map();for(const g of list){const n=k(g);if(n)by.has(n)?by.get(n).push(g):by.set(n,[g])}return[...by].sort((a,b)=>b[1].length-a[1].length)};
   const pl=a=>a.length+' game'+(a.length>1?'s':'');
   const side=g=>g.side==='w'?'White':'Black',none='<tr><td colspan="5" class="mute">Results appear here as each game finishes.</td></tr>';
   $('sum').innerHTML=rec(inn,g=>g.opening+'|'+g.side).slice(0,12).map(([k,a])=>`<tr><td><button class="link" data-k="${esc(k)}">${esc(k.slice(0,-2))}</button><span class="sub">As ${side(a[0])}, ${pl(a)} <b class="nw">${wdl(a)}</b></span></td><td>${pct(a)}</td><td>${(a.reduce((t,g)=>t+g.bad.length,0)/a.length).toFixed(1)}</td></tr>`).join('')||none;
@@ -365,7 +374,7 @@ function draw(){
   const nt=hid||!m||(b&&tip===false)?'':
     auto(cur,at0);$('note').hidden=!nt;$('note').textContent=nt||'';
   if(pz){$('cap').textContent='';$('note').hidden=true}
-  const onPz=fw&&isPz(cur,ply),all=[...new Set(games.flatMap(g=>stops(g).map(x=>id(g,x.p))))];
+  const onPz=fw&&isPz(cur,ply),all=[...new Set(vg().flatMap(g=>stops(g).map(x=>id(g,x.p))))];
   $('pz').hidden=!onPz;
   if(onPz){
     const at=all.indexOf(id(cur,ply));$('prog').textContent=(at<0?'':`Puzzle ${at+1} of ${all.length}. `)+`You found ${all.filter(k=>done[k]==='ok').length} so far.`;
@@ -492,15 +501,41 @@ $('again').onclick=()=>{clear(1);draw()};
 $('hint').onclick=()=>{hinted=true;draw();$('fb').textContent='Hint: move the piece in the orange square.'};
 $('reveal').onclick=()=>{mark('shown');clear();render()};
 $('reset').onclick=()=>{done={};savePrefs(true);ver++;cur=shown()[0];ply=stops(cur)[0]?.p??0;clear();render()};
-$('pick').onchange=$('ph').onchange=$('tf').onchange=()=>{ver++;const l=shown();cur=l[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear();render()};
-const setMode=m=>{setup(false);if(mode==='shr'&&cur?.virtual){[cur,ply]=back;bot=false;clearTimeout(shT)}if(first){const f=first;first=null;f()}document.querySelector('.main').classList.toggle('shr',m==='shr');$('moBox').hidden=true;if(m!=='exp')xbox(false);
+$('pick').onchange=$('ph').onchange=()=>{ver++;const l=shown();cur=l[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear();render();if(!$('gs').hidden)drawGames()};
+const setMode=m=>{setup(false);$('gs').hidden=true;document.querySelector('.main').classList.remove('find');if(mode==='shr'&&cur?.virtual){[cur,ply]=back;bot=false;clearTimeout(shT)}if(first){const f=first;first=null;f()}document.querySelector('.main').classList.toggle('shr',m==='shr');$('moBox').hidden=true;if(m!=='exp')xbox(false);
   if(m!=='exp'&&cur?.virtual){[cur,ply]=back;bot=false}
   mode=m;ver++;clear();document.querySelector('.main').classList.toggle('exp',m==='exp');$('exEnd').textContent=m==='exp'?'Restart':'Done';
   if(m==='exp')return enterXp();
   if(m==='try'&&cur&&!isPz(cur,ply)){const n=stops(cur)[0];if(n)ply=n.p}render()};
 $('mTry').onclick=()=>setMode('try');$('mRev').onclick=()=>setMode('rev');$('mExp').onclick=()=>{if(mode!=='exp')setMode('exp');else{setup(false);xbox(false)}};
 const nextKey=()=>{if(!cur)return null;const k=stops(cur).find(x=>x.p>spot());if(k)return[cur,k.p];
-  for(const g of games.slice(games.indexOf(cur)+1)){const f=stops(g)[0];if(f)return[g,f.p]}return null};
+  for(const g of games.slice(games.indexOf(cur)+1)){if(isHid(g))continue;const f=stops(g)[0];if(f)return[g,f.p]}return null};
+function drawGames(){
+  const chip=(k,v,t)=>`<button data-f="${k}" data-v="${v}" aria-pressed="${F[k].includes(v)}">${t}</button>`,sp=['bullet','blitz','rapid','daily'].filter(x=>vg().some(g=>speed(g.tc)===x));
+  $('gc').innerHTML=chip('r','W','Won')+chip('r','L','Lost')+chip('r','D','Draw')+chip('c','w','White')+chip('c','b','Black')+(sp.length>1?sp.map(x=>chip('s',x,x[0].toUpperCase()+x.slice(1))).join(''):'')+chip('x','fav','★ Favorites')+chip('x','bri','Brilliant');
+  const H=games.filter(isHid);if(!H.length)seeHid=false;const l=seeHid?H.filter(found1):vg().filter(fits),act=anyF()||pk()!=='all';
+  $('gh').innerHTML=`<span>${seeHid?'Hidden games':l.length===1?'1 game':l.length+' games'}</span>${act?'<button data-a="clear">Clear filters</button>':''}${H.length?`<button data-a="hid">${seeHid?'Back to games':`Hidden (${H.length})`}</button>`:''}`;
+  $('gl').innerHTML=l.slice(0,gMax).map(g=>{const i=games.indexOf(g);return`<div class="gr"><button data-i="${i}"${g===cur?' aria-current="true"':''}><span><strong>${isFav(g)?'★ ':''}${esc(g.opp)}</strong><span>${esc(g.name)}</span></span><span class="gd">${result(g)}<span>${day(g.date)}</span></span></button><button data-h="${i}"${isHid(g)?'>Unhide':` aria-label="Hide the game vs ${esc(g.opp)}, ${day(g.date)}" title="Hide">${$('hideG').innerHTML}`}</button></div>`}).join('')+(l.length>gMax?`<button data-more="1">Show more (${l.length-gMax})</button>`:'')||'<p class="mute">Nothing matches. Try fewer words or clear the filters.</p>'}
+function gsBox(on){const was=!$('gs').hidden;$('gs').hidden=!on;document.querySelector('.main').classList.toggle('find',on);$('flt').setAttribute('aria-expanded',on);
+  if(on){gMax=40;seeHid=false;drawGames();return scrollTo(0,0)}
+  if(was){ver++;if(!shown().length){noF();$('pick').value='all';$('ph').value=''}home();scrollTo(0,0)}}
+$('flt').onclick=()=>gsBox($('gs').hidden);$('gt').onclick=()=>gsBox(true);$('gsDone').onclick=()=>gsBox(false);
+const wide=()=>{if(pk()==='focus')$('pick').value='all'}; // a search covers every game, not only the openings being learned
+$('gq').oninput=()=>{wide();F.q=$('gq').value;gMax=40;ver++;drawGames()};$('gq').onkeydown=e=>{if(e.key==='Enter')$('gq').blur()};
+$('gc').onclick=e=>{const b=e.target.closest('button');if(!b)return;wide();const a=F[b.dataset.f],v=b.dataset.v;a.includes(v)?a.splice(a.indexOf(v),1):a.push(v);gMax=40;ver++;drawGames()};
+$('gh').onclick=e=>{const a=e.target.closest('button')?.dataset.a;if(a==='clear'){noF();$('pick').value='all';$('ph').value='';ver++}else if(a==='hid')seeHid=!seeHid;if(a)drawGames()};
+$('gl').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.more){gMax+=40;return drawGames()}
+  if(b.dataset.h)return hideGame(games[b.dataset.h]);const g=games[b.dataset.i];if(isHid(g))return;
+  ver++;cur=g;ply=stops(g)[0]?.p??0;clear();if(mode==='try'&&!stops(g).length){setMode('rev');return scrollTo(0,0)}gsBox(false)};
+let hidT=0,lastHid=null;
+function hideGame(g){ // hide a game, or bring it back
+  if(!g||g.demo)return;const k=gid(g),on=!hid.has(k),at=shown().indexOf(g);on?hid.add(k):hid.delete(k);hver++;ver++;savePrefs(true);fillPickers();
+  if(on&&g===cur){const l=shown();cur=l[Math.min(Math.max(at,0),l.length-1)]||null;ply=cur?stops(cur)[0]?.p??0:0;clear()}
+  else if(!cur){cur=shown()[0]||null;ply=cur?stops(cur)[0]?.p??0:0}
+  lastHid=on?g:null;clearTimeout(hidT);$('hidMsg').hidden=!on;if(on){$('hidMsg').innerHTML=`<span>Hidden: vs ${esc(g.opp)}, ${day(g.date)}</span><button>Undo</button>`;hidT=setTimeout(()=>$('hidMsg').hidden=true,8000)}
+  render();if(!$('gs').hidden)drawGames()}
+$('hidMsg').onclick=e=>{if(!e.target.closest('button')||!lastHid)return;const g=lastHid;hideGame(g);if($('gs').hidden){ver++;cur=g;ply=stops(g)[0]?.p??0;clear();render()}};
+$('hideG').onclick=()=>hideGame(cur);
 const toGame=d=>{const l=shown(),g=l[l.indexOf(cur)+d];if(g){cur=g;ply=stops(g)[0]?.p??0;clear();render()}};
 $('pg').onclick=()=>toGame(-1);$('ng').onclick=()=>toGame(1);
 $('key').onclick=()=>{const n=nextKey();if(n){[cur,ply]=n;clear();render()}};
@@ -528,7 +563,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=awai
   if(!all.length){say('No games by '+u+' in that file.');return}if(!add.length){setup(false);say("You're up to date. Every game in that file is already loaded.");return}
   start(async()=>add)};
 $('seeNew').onclick=()=>{const g=fresh.sort((a,b)=>a.t<b.t?1:-1)[0];$('seeNew').hidden=true;$('sw').classList.remove('on');setup(false);if(!g)return;
-  if(mode!=='rev')setMode('rev');$('pick').value='all';$('ph').value='';$('tf').value='all';ver++;cur=g;ply=stops(g)[0]?.p??0;clear();render();scrollTo(0,0)};
+  if(mode!=='rev')setMode('rev');$('pick').value='all';$('ph').value='';noF();ver++;cur=g;ply=stops(g)[0]?.p??0;clear();render();scrollTo(0,0)};
 // games loaded before clocks were kept: fetch their months once and add the times
 const filled=new Set(),addClocks=(g,pgn,tc)=>{const ck=clocks(pgn);g.tc=tc||g.tc||'';if(ck.length!==g.mv.length||!g.tc||speed(g.tc)==='daily')return false;g.ck=ck;return true};
 async function fillClocks(user){
@@ -565,15 +600,15 @@ $('opp').onclick=e=>{const b=e.target.closest('.link');if(!b)return;const n=b.da
 $('fav').onclick=()=>{if(!cur)return;const k=gid(cur);favs.has(k)?favs.delete(k):favs.add(k);savePrefs(true);fillPickers();if(pk()==='fav')home();else render()};
 function home(){ver++;if(!cur||!shown().includes(cur)){cur=shown()[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear()}render()};
 $('copy').onclick=async()=>{
-  const t='These are mistakes from my own chess games, found by Stockfish 10 at depth 17. For each one, explain in plain English why my move was wrong and what idea the better move has. Then tell me the patterns you see for each opening and what to study first. Evals are from White\'s side.\n\n'+games.map(g=>`${g.name}, I was ${g.side==='w'?'White':'Black'}, result ${g.res}\nMoves: ${g.mv.map((m,i)=>(i%2?'':i/2+1+'. ')+m.san).join(' ')}\n`+(g.bad.map(b=>`- ${b.kind} ${no(b.ply)} ${g.mv[b.ply].san}, better ${b.best}, eval ${show(g.ev[b.ply])} to ${show(g.ev[b.ply+1])}, position ${g.fens[b.ply]}`).join('\n')||'- no big mistakes')).join('\n\n');
+  const t='These are mistakes from my own chess games, found by Stockfish 10 at depth 17. For each one, explain in plain English why my move was wrong and what idea the better move has. Then tell me the patterns you see for each opening and what to study first. Evals are from White\'s side.\n\n'+vg().map(g=>`${g.name}, I was ${g.side==='w'?'White':'Black'}, result ${g.res}\nMoves: ${g.mv.map((m,i)=>(i%2?'':i/2+1+'. ')+m.san).join(' ')}\n`+(g.bad.map(b=>`- ${b.kind} ${no(b.ply)} ${g.mv[b.ply].san}, better ${b.best}, eval ${show(g.ev[b.ply])} to ${show(g.ev[b.ply+1])}, position ${g.fens[b.ply]}`).join('\n')||'- no big mistakes')).join('\n\n');
   let ok=true;try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
   $('copy').textContent=ok?'Copied':'Copy failed';setTimeout(()=>$('copy').textContent='Copy for AI',1800)};
 // preferences: openings, lines, favorites and puzzle progress
 let cloud=null,touched=false,timer=0;
-const prefs=()=>({xp,focus,moms,favs:[...favs],done,lines:$('lines').value});
+const prefs=()=>({xp,focus,moms,hid:[...hid],favs:[...favs],done,lines:$('lines').value});
 function savePrefs(own){if(own)touched=true;try{localStorage.schoolmate=JSON.stringify(prefs())}catch{}
   if(cloud){clearTimeout(timer);timer=setTimeout(()=>cloud.set({json:JSON.stringify(prefs())}).catch(()=>{}),600)}}
-function adopt(p){if(!p)return;if(p.xp&&/^[wb]$/.test(p.xp.side)&&!cur?.virtual)xp={w:PICKS.has(p.xp.w)?p.xp.w:'',b:PICKS.has(p.xp.b)?p.xp.b:'',v:String(p.xp.v||''),l:String(p.xp.l||''),side:p.xp.side};if(Array.isArray(p.focus))focus=p.focus.filter(f=>f?.n&&/^[wb]$/.test(f.s));if(typeof p.lines==='string')$('lines').value=p.lines;favs=new Set([...favs,...(p.favs||[])]);if(Array.isArray(p.moms))for(const m of p.moms)if(readMoment(m?.d)&&!moms.some(x=>x.id===m.id))moms.push(m);done={...p.done,...done}}
+function adopt(p){if(!p)return;if(p.xp&&/^[wb]$/.test(p.xp.side)&&!cur?.virtual)xp={w:PICKS.has(p.xp.w)?p.xp.w:'',b:PICKS.has(p.xp.b)?p.xp.b:'',v:String(p.xp.v||''),l:String(p.xp.l||''),side:p.xp.side};if(Array.isArray(p.focus))focus=p.focus.filter(f=>f?.n&&/^[wb]$/.test(f.s));if(typeof p.lines==='string')$('lines').value=p.lines;favs=new Set([...favs,...(p.favs||[])]);if(Array.isArray(p.hid)){hid=new Set(p.hid.filter(x=>typeof x==='string'));hver++}if(Array.isArray(p.moms))for(const m of p.moms)if(readMoment(m?.d)&&!moms.some(x=>x.id===m.id))moms.push(m);done={...p.done,...done}}
 function refresh(){loadBook();games.forEach(regroup);ver++;fillPickers();drawFocus();if(cur?.virtual){back=[shown()[0]||null,0];return draw()}if(!cur||!shown().includes(cur)){cur=shown()[0]||null;ply=cur?stops(cur)[0]?.p??0:0;clear()}render()}
 // openings being studied
 const POPULAR=['Vienna Game','Italian Game','Ruy Lopez',"King's Gambit",'Scotch Game','London System',"Queen's Gambit Declined",'Sicilian Defense','Sicilian Defense: Najdorf Variation','French Defense','Caro-Kann Defense','Scandinavian Defense',"King's Indian Defense",'Grünfeld Defense','Nimzo-Indian Defense','Dutch Defense','Slav Defense','Benoni Defense','English Opening'];
@@ -582,14 +617,14 @@ const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().r
 const LOOK=[...PICKS.values()].map(x=>({...x,k:plain(x.n)}));
 const moves=p=>p.map((m,i)=>(i%2?'':i/2+1+'. ')+m).join(' ');
 function drawFocus(){
-  $('learn').innerHTML=focus.map((f,i)=>{const a=games.filter(g=>!g.demo&&onFocus(g,f)),n=a.reduce((t,g)=>t+g.bad.length,0),p=(PICKS.get(f.n)||ECO.find(o=>o.n===f.n))?.p||[];
+  $('learn').innerHTML=focus.map((f,i)=>{const a=vg().filter(g=>!g.demo&&onFocus(g,f)),n=a.reduce((t,g)=>t+g.bad.length,0),p=(PICKS.get(f.n)||ECO.find(o=>o.n===f.n))?.p||[];
     return`<div class="lr"><button class="lo" data-i="${i}"><strong>${esc(f.n)}</strong><span>As ${f.s==='w'?'White':'Black'}: ${esc(moves(p))}</span><span>${a.length?`<b class="nw">${wdl(a)}</b>, ${pct(a)} score`:'No games yet'}</span></button><div><button data-i="${i}" data-a="go">Explore</button><button data-i="${i}" data-a="pr"${n?'':' disabled'}>Train${n?` (${n})`:''}</button><button data-i="${i}" data-a="rm" aria-label="Remove ${esc(f.n)}">✕</button></div></div>`}).join('')||'<p class="mute">Nothing saved yet. Add an opening below, or tap ☆ Learn above the board while you explore.</p>';
-  const q=plain($('find').value),n=new Map();for(const g of games)if(!g.demo){const k=family(g.name)+'|'+g.side;n.set(k,(n.get(k)||0)+1)}
+  const q=plain($('find').value),n=new Map();for(const g of vg())if(!g.demo){const k=family(g.name)+'|'+g.side;n.set(k,(n.get(k)||0)+1)}
   let list,head;
   if(q){const w=q.split(' ');list=LOOK.filter(x=>w.every(t=>x.k.includes(t))).sort((a,b)=>!a.k.startsWith(q)-!b.k.startsWith(q)||!a.own-!b.own||a.p.length-b.p.length||a.n.length-b.n.length).slice(0,30);head=list.length?'':'No opening by that name.'}
   else if(n.size){list=[...n].sort((a,b)=>b[1]-a[1]).map(x=>x[0].slice(0,-2)).filter((x,i,a)=>a.indexOf(x)===i&&PICKS.has(x)).slice(0,10).map(x=>PICKS.get(x));head='What you play most'}
   else{list=POPULAR.filter(x=>PICKS.has(x)).map(x=>PICKS.get(x));head='Popular openings'}
-  $('found').innerHTML=(head?`<p>${head}</p>`:'')+list.map(x=>`<div class="op"><div><strong>${esc(x.n)}</strong><br><span>${esc(moves(x.p))}</span></div>${['w','b'].map(c=>{const on=focus.some(f=>f.n===x.n&&f.s===c),k=games.reduce((t,g)=>t+(!g.demo&&onFocus(g,{n:x.n,s:c})),0);return`<button type="button" data-n="${esc(x.n)}" data-s="${c}" aria-pressed="${on}">${c==='w'?'White':'Black'}${k?` (${k})`:''}</button>`}).join('')}</div>`).join('');
+  $('found').innerHTML=(head?`<p>${head}</p>`:'')+list.map(x=>`<div class="op"><div><strong>${esc(x.n)}</strong><br><span>${esc(moves(x.p))}</span></div>${['w','b'].map(c=>{const on=focus.some(f=>f.n===x.n&&f.s===c),k=vg().reduce((t,g)=>t+(!g.demo&&onFocus(g,{n:x.n,s:c})),0);return`<button type="button" data-n="${esc(x.n)}" data-s="${c}" aria-pressed="${on}">${c==='w'?'White':'Black'}${k?` (${k})`:''}</button>`}).join('')}</div>`).join('');
 }
 $('find').oninput=drawFocus;
 const setFocus=f=>{const had=focus.length;focus=f;savePrefs(true);refresh();if(f.length&&!had){$('pick').value='focus';$('pick').onchange()}};
@@ -619,10 +654,10 @@ function variations(){ // {name, path, fits} for every named variation of the ch
   vix={k,T,v,other:picks.find(n=>!T.includes(n))||''};return v}
 const topOf=n=>{const t=vix.T.filter(t=>under(n,t)).sort((a,b)=>b.length-a.length)[0];return t.includes(':')?n:n.split(',')[0]};
 function varList(parent=''){ // top level variations, or the lines inside one
-  const mk=[xp.w,xp.b,xp.side,games.length,parent].join('|');if(memo.has(mk))return memo.get(mk);
+  const mk=[xp.w,xp.b,xp.side,games.length,hver,parent].join('|');if(memo.has(mk))return memo.get(mk);
   const by=new Map();for(const x of variations()){const t=parent?x.n:topOf(x.n);if(parent&&(x.n===parent||!under(x.n,parent)))continue;
     const y=by.get(t);if(!y)by.set(t,{...x,n:t,own:x.n===t,size:1});else{y.size++;if((x.fits&&!y.fits)||(x.fits===y.fits&&((x.n===t&&!y.own)||(y.own===(x.n===t)&&x.p.length<y.p.length))))Object.assign(y,{p:x.p,fits:x.fits,own:x.n===t})}}
-  const L=[...by.values()];for(const x of L)x.g=games.filter(g=>!g.demo&&g.side===xp.side&&g.path.some(p=>under(p.n,x.n)));
+  const L=[...by.values()];for(const x of L)x.g=vg().filter(g=>!g.demo&&g.side===xp.side&&g.path.some(p=>under(p.n,x.n)));
   memo.set(mk,L);return L.sort((a,b)=>b.fits-a.fits||b.g.length-a.g.length||b.size-a.size||a.p.length-b.p.length)}
 const sans=p=>{const c=new Chess();return p.map(u=>c.move(u,{sloppy:true})?.san).filter(Boolean)};
 const vName=n=>{const t=vix.T.filter(t=>under(n,t)).sort((a,b)=>b.length-a.length)[0];return n.slice(t.length).replace(/^[:,] ?/,'')};
@@ -660,10 +695,10 @@ function momentNow(){ // what's on the board right now, ready to save or send
   const k=rates(cur)[i],bad=/Inacc|Mistake|Miss|Blunder/.test(k),me=m.color===cur.side;
   return{id:id(cur,i),g:gid(cur),p:i,n:`${k}: ${no(i)} ${m.san}`,o:cur.opp,day:cur.date,k,d:{f:cur.fens[i],m:bad?(e.pv||e.best||'').split(' ').filter(Boolean).slice(0,5):cur.mv.slice(i,i+5).map(uciOf),e:[e.cp,e.mate],k:bad?'':k,w:bad?(me?'miss':''):me?'me':'opp',u}}}
 const hlRow=(x,saved)=>`<div class="hr"><button data-id="${esc(x.id)}">${x.k?icon(x.k):''}<span><strong>${esc(x.n||'Saved position')}</strong><span>${x.o?`vs ${esc(x.o)}, ${day(x.day)}`:x.d.u&&x.id[0]==='s'?`From ${esc(x.d.u)}`:'From the board'}</span></span></button>${saved?`<button data-rm="${esc(x.id)}" aria-label="Remove from highlights">✕</button>`:''}</div>`;
-const brilliants=()=>games.filter(g=>!g.demo).flatMap(g=>g.bri.map(i=>({id:id(g,i),g:gid(g),p:i,k:'Brilliant',n:`Brilliant: ${no(i)} ${g.mv[i].san}`,o:g.opp,day:g.date}))).filter(x=>!moms.some(m=>m.id===x.id));
+const brilliants=()=>vg().filter(g=>!g.demo).flatMap(g=>g.bri.map(i=>({id:id(g,i),g:gid(g),p:i,k:'Brilliant',n:`Brilliant: ${no(i)} ${g.mv[i].san}`,o:g.opp,day:g.date}))).filter(x=>!moms.some(m=>m.id===x.id));
 function drawMoment(pz){
   const x=pz||(mode==='shr'&&!cur?.found)?null:momentNow(),on=!!x&&moms.some(m=>m.id===x.id);
-  $('moRow').hidden=!cur||cur.demo||pz||mode==='shr';$('moSave').disabled=$('moShare').disabled=!x;$('moSave').setAttribute('aria-pressed',on);$('moSave').textContent=on?'★ Saved':'☆ Save';if(!x)$('moBox').hidden=true;
+  $('moRow').hidden=!cur||cur.demo||pz||mode==='shr';$('hideG').hidden=mode!=='rev';$('flt').classList.toggle('lit',anyF()||pk()!=='all'||!!ph());$('moSave').disabled=$('moShare').disabled=!x;$('moSave').setAttribute('aria-pressed',on);$('moSave').textContent=on?'★ Saved':'☆ Save';if(!x)$('moBox').hidden=true;
   $('moShare').setAttribute('aria-expanded',!$('moBox').hidden);
   $('hl').hidden=mode!=='rev';if(mode==='rev'){const B=brilliants(),h='<h2>My highlights</h2>'+(moms.map(m=>hlRow(m,true)).join('')||'<p class="mute">Nothing saved yet. Tap ☆ Save under the board when you see one you like.</p>')+(B.length?'<h3>Brilliant moves in your games</h3>'+B.slice(0,allBri?200:5).map(b=>hlRow(b)).join('')+(B.length>5&&!allBri?`<button data-all="1">Show all ${B.length}</button>`:''):'');
     if($('hl').dataset.h!==h){$('hl').dataset.h=h;$('hl').innerHTML=h}}
@@ -679,7 +714,7 @@ $('moBox').onclick=async e=>{const b=e.target.closest('button');if(!b)return;con
 $('hl').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.all){allBri=true;return draw()}
   if(b.dataset.rm){moms=moms.filter(m=>m.id!==b.dataset.rm);savePrefs(true);return draw()}
   const x=[...moms,...brilliants()].find(m=>m.id===b.dataset.id),g=x&&games.find(g=>x.g&&gid(g)===x.g);if(!x)return;
-  if(g){$('pick').value='all';$('ph').value='';$('tf').value='all';ver++;cur=g;jump(x.p);scrollTo(0,0)}else openShared(x.d)};
+  if(g){$('pick').value='all';$('ph').value='';noF();ver++;cur=g;jump(x.p);scrollTo(0,0)}else openShared(x.d)};
 // a moment someone sent
 function openShared(o){const d=readMoment(o);if(!d)return false;
   if(mode==='shr')setMode('rev');const f=d.f.split(' '),keepB=[cur,ply];setMode('shr');back=keepB;flip=false;tip=null;ply=0;
@@ -741,9 +776,9 @@ $('guide').onclick=e=>{const k=e.target.closest('button')?.dataset.g;if(!k)retur
 const placeXp=()=>{const s=$('xpside'),g=$('xg');if(innerWidth<=800){$('lstrip').after(s);$('exb').after(g)}else{$('right').prepend(s);s.append(g)}};
 addEventListener('resize',()=>{if(mode==='exp')placeXp()});
 function been(){ // every position from your games, up to move 20
-  if(xix?.n===games.length)return xix.m;const m=new Map();
-  for(const g of games)if(!g.demo)for(let i=0;i<g.mv.length&&i<40;i++){const h=hash(key(g.fens[i]));m.has(h)?m.get(h).push([g,i]):m.set(h,[[g,i]])}
-  xix={n:games.length,m};return m}
+  if(xix?.n===games.length&&xix.h===hver)return xix.m;const m=new Map();
+  for(const g of vg())if(!g.demo)for(let i=0;i<g.mv.length&&i<40;i++){const h=hash(key(g.fens[i]));m.has(h)?m.get(h).push([g,i]):m.set(h,[[g,i]])}
+  xix={n:games.length,h:hver,m};return m}
 const tallyOf=a=>wdl(a.map(x=>x[0]));
 function options(c){
   const here=(been().get(hash(key(c.fen())))||[]).filter(([g])=>g.side===xp.side),by=new Map();for(const x of here){const k=x[0].mv[x[1]].san;by.has(k)?by.get(k).push(x):by.set(k,[x])}
@@ -780,7 +815,7 @@ function drawXp(c){
   $('xg').innerHTML=here.length&&ex.mv.length?'<h2>Your games from here</h2>'+here.slice(0,8).map(([q,i])=>`<button data-g="${games.indexOf(q)}" data-p="${i}">${isFav(q)?'★ ':''}<strong>${esc(q.opp)}</strong> ${result(q)} ${day(q.date)}. ${esc(no(i)+' '+q.mv[i].san)}</button>`).join(''):'';
 }
 $('xm').onclick=$('xbest').onclick=e=>{const b=e.target.closest('button');if(b)exMove(b.dataset.u)};
-$('xg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const g=games[b.dataset.g],p=+b.dataset.p;setMode('rev');$('pick').value='all';$('ph').value='';$('tf').value='all';ver++;cur=g;ply=p;clear();look=false;render();document.querySelector('.tabs').scrollIntoView({block:'start'})};
+$('xg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const g=games[b.dataset.g],p=+b.dataset.p;setMode('rev');$('pick').value='all';$('ph').value='';noF();ver++;cur=g;ply=p;clear();look=false;render();document.querySelector('.tabs').scrollIntoView({block:'start'})};
 const xbox=(on,tab)=>{$('xpick').hidden=!on;document.querySelector('.main').classList.toggle('pick',!!on);$('xsum').setAttribute('aria-expanded',!!on);if(!on)return;
   const L=tab==='learn';$('pLearn').hidden=!L;$('pMatch').hidden=L;$('tLearn').setAttribute('aria-pressed',L);$('tMatch').setAttribute('aria-pressed',!L);if(L)drawFocus();scrollTo(0,0)};
 $('xsum').onclick=()=>xbox($('xpick').hidden,'match');$('xdone').onclick=()=>xbox(false);$('tLearn').onclick=()=>xbox(true,'learn');$('tMatch').onclick=()=>xbox(true,'match');
@@ -800,7 +835,7 @@ function findX(){
     const A=L.filter(x=>x.fits),B=L.filter(x=>!x.fits);
     $('xres').innerHTML=(q?'':`<button type="button" data-n="">${c==='l'?'Main position':'None, just the opening'}</button>`)+A.map(row).join('')+(B.length?`<p class="xgh">${vix.other?`These need different moves from the ${esc(vix.other)}`:'These need different early moves'}</p>`+B.map(row).join(''):'')+(L.length?'':'<p>Nothing by that name.</p>');return}
   if(q){const w=q.split(' ');l=LOOK.filter(x=>w.every(t=>x.k.includes(t))).sort((a,b)=>!a.k.startsWith(q)-!b.k.startsWith(q)||!a.own-!b.own||a.p.length-b.p.length).slice(0,25)}
-  else{const n=new Map(),by=x=>/Defen[sc]e/.test(x.n)||x.p.length%2===0?'b':'w';for(const g of games)if(!g.demo){const f=family(g.name);n.set(f,(n.get(f)||0)+1)}
+  else{const n=new Map(),by=x=>/Defen[sc]e/.test(x.n)||x.p.length%2===0?'b':'w';for(const g of vg())if(!g.demo){const f=family(g.name);n.set(f,(n.get(f)||0)+1)}
     l=[...new Set([...focus.filter(f=>f.s===c).map(f=>f.n),...[...n].sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(x=>PICKS.has(x)&&by(PICKS.get(x))===c).slice(0,8),...POPULAR.filter(x=>PICKS.has(x)&&by(PICKS.get(x))===c)])].map(x=>PICKS.get(x)).filter(Boolean)}
   const oth=c==='w'?xp.b:xp.w,okd=l.filter(x=>fit(x.n,oth)),no2=l.filter(x=>!fit(x.n,oth)),row=x=>`<button type="button" data-n="${esc(x.n)}">${esc(x.n)}<br><span>${esc(moves(x.p))}</span></button>`;
   $('xres').innerHTML='<button type="button" data-n="">Anything</button>'+okd.map(row).join('')+(no2.length?`<p class="xgh">These can't meet the ${esc(oth)}</p>`+no2.map(row).join(''):'')+(q&&!l.length?'<p>No opening by that name.</p>':'');
@@ -820,7 +855,7 @@ $('theme').value=document.documentElement.dataset.theme||'dark';
 $('theme').onchange=()=>{const v=$('theme').value;document.documentElement.dataset.theme=v;try{localStorage.schoolTheme=v}catch{}};
 let sure=0;
 $('forget').onclick=()=>{if(!sure){$('forget').textContent='Tap again to clear games, favorites and progress';sure=setTimeout(()=>{sure=0;$('forget').textContent='Clear saved games'},4000);return}
-  clearTimeout(sure);sure=0;$('forget').textContent='Clear saved games';run++;try{localStorage.removeItem('omfGames')}catch{}done={};favs=new Set();savePrefs(true);games=[];cur=null;ver++;idle();clear();fillPickers();drawFocus();render();say('Saved games cleared.')};
+  clearTimeout(sure);sure=0;$('forget').textContent='Clear saved games';run++;try{localStorage.removeItem('omfGames')}catch{}done={};favs=new Set();hid=new Set();hver++;$('hidMsg').hidden=true;savePrefs(true);games=[];cur=null;ver++;idle();clear();fillPickers();drawFocus();render();say('Saved games cleared.')};
 try{$('user').value=localStorage.chessUser||'';const p=JSON.parse(localStorage.schoolmate||'null');if(p)adopt(p);else{done=JSON.parse(localStorage.chessDone||'{}');if(localStorage.chessLines)$('lines').value=localStorage.chessLines}}catch{}
 loadBook();
 const sanLine=(fen,pv)=>{const c=new Chess(fen),o=[];for(const u of (pv||'').trim().split(/\s+/).slice(0,8)){const m=c.move(u,{sloppy:true});if(!m)break;o.push(m.san)}return o.join(' ')};

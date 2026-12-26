@@ -21,6 +21,7 @@ Load the openings you're learning and your chess.com games. Stockfish finds your
 - **Has an opening explorer.** Save the openings you're learning, then have a line guide you move by move, play itself out, or jump to the end. Pick an opening for White and one for Black, choose a named variation, play them against each other, and see the next moves with your own record on each.
 - **Shows both clocks** as you review, with the time each move cost or gained.
 - **Names the opening live** as you move pieces, and shows the move that went off book.
+- **Finds any game** by opponent, opening, date, result, color or time control, and lets you hide the ones you don't want to see.
 - **Keeps your favorite games** a tap away.
 - **Saves and shares moments.** Keep your best moves, or send any position as a link. A friend can try to find your move or watch it play out. The whole position travels in the link, so nothing is uploaded.
 - **Dark by default,** with a light option in settings.
