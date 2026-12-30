@@ -161,7 +161,7 @@ main.band{padding-block:12px 28px}.gamebar{margin-bottom:8px}#gt{line-height:1.2
 /* phone cleanup: settings and openings are their own screens, records never split */
 input,select,textarea{font-size:16px!important}
 #board,.nav button,#xm button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-body.set main,body.set footer,body.set body.set header{min-height:100vh}#toLearn{width:100%;margin-top:12px}
+body.set main,body.set footer,body.set #take{display:none!important}body.set header{min-height:100vh}#toLearn{width:100%;margin-top:12px}
 .main.pick section:first-child>:not(#xpick),.main.pick #right{display:none!important}
 .pc{width:17px;height:17px;margin-right:-6px;flex:none}.mat .c span{padding-inline:0 6px}
 #xtop{display:flex;gap:8px;margin-bottom:8px}#xsum{flex:1;margin:0}#xsave{flex:none;padding:6px 12px;font-size:15px}#xsave[aria-pressed=true]{color:light-dark(#8a5a00,#ffd166);border-color:currentColor}.main:not(.exp) :is(#xtop,#lstrip){display:none}
@@ -203,4 +203,4 @@ body.set main,body.set footer,body.set body.set header{min-height:100vh}#toLearn
 .gr{display:flex;gap:6px;margin-bottom:6px}.gr button:first-child{flex:1;min-width:0;display:flex;gap:10px;justify-content:space-between;align-items:center;text-align:left;font-weight:400;background:var(--soft);border:1px solid transparent;padding:8px 12px}.gr button[aria-current]{border-color:#ffd166}.gr button>span:first-child{min-width:0;flex:1}.gr strong,.gr button span span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gr button span span{font-size:14px;color:var(--mute)}.gr .gd{flex:none;text-align:right}.gr button:nth-child(2){flex:none;min-width:44px;padding:0 8px;display:grid;place-items:center;font-size:14px;background:none;color:var(--mute)}#gl>button{width:100%}
 #hidMsg{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 8px;padding:6px 6px 6px 12px;background:var(--soft);border-radius:6px;font-size:15px}#hidMsg[hidden]{display:none}#hidMsg button{padding:4px 12px;min-height:36px}
 #moRow #hideG{flex:0 0 46px;display:grid;place-items:center;padding:0}#moRow #hideG[hidden]{display:none}
-body:has(.main.find) #take,body:has(.main.pick) 
+body:has(.main.find) #take,body:has(.main.pick) #take{display:none}
